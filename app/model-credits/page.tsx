@@ -46,7 +46,25 @@ export default function ModelCredits() {
           <a className="font-semibold text-accent underline underline-offset-4" href="https://poly.pizza/m/JFrLIKqvCH">
             Business Man by Quaternius
           </a>
-          <p className="mt-1 text-secondary">Public Domain (CC0). Posed and converted from the supplied FBX to GLB.</p>
+          <p className="mt-1 text-secondary">Public Domain (CC0). Custom seated animation added to the supplied model.</p>
+        </li>
+        <li>
+          <a className="font-semibold text-accent underline underline-offset-4" href="https://poly.pizza/m/nIItLV9nxS">
+            Animated Woman by Quaternius
+          </a>
+          <p className="mt-1 text-secondary">Public Domain (CC0). Custom seated animation added to the supplied model.</p>
+        </li>
+        <li>
+          <a className="font-semibold text-accent underline underline-offset-4" href="https://poly.pizza/m/kZ3DmIoGip">
+            Casual Character by Quaternius
+          </a>
+          <p className="mt-1 text-secondary">Public Domain (CC0). Custom seated animation added to the supplied model.</p>
+        </li>
+        <li>
+          <a className="font-semibold text-accent underline underline-offset-4" href="https://poly.pizza/m/UGOWjMUC5U">
+            Laptop by J-Toastie
+          </a>
+          <p className="mt-1 text-secondary">Creative Commons Attribution. Converted to GLB and fitted with custom screen artwork.</p>
         </li>
       </ul>
     </main>

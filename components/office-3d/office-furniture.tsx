@@ -1,8 +1,11 @@
-import { useLoader } from "@react-three/fiber";
-import { useMemo } from "react";
-import { Box3, Group, Mesh, Vector3 } from "three";
+import { useLoader, useThree } from "@react-three/fiber";
+import { useEffect, useMemo } from "react";
+import { type AnimationClip, AnimationMixer, Box3, Group, Mesh, type Object3D, Vector3 } from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { clone as cloneRig } from "three/addons/utils/SkeletonUtils.js";
+import { DeskMouse } from "./desk-mouse";
 import { Box, useTexture } from "./geometry";
+import { MeetingLaptop } from "./meeting-laptop";
 import { WorkstationMonitors } from "./monitor";
 import { chairPosition, deskPosition, leftWallFace, meetingTablePosition } from "./room";
 import { createCanvasTexture } from "./textures";
@@ -13,12 +16,21 @@ const modelUrls = [
   "/models/whiteboard-3H2QAoXoHnC.glb",
   "/models/table-KndwzSWSHR.glb",
   "/models/meeting-chair-79mGqpyr6MK.glb",
-  "/models/business-man-seated-JFrLIKqvCH.glb",
+  "/models/business-man-mouse-JFrLIKqvCH.glb",
+  "/models/animated-woman-seated-nIItLV9nxS.glb",
+  "/models/casual-character-seated-kZ3DmIoGip.glb",
+  "/models/laptop-UGOWjMUC5U.glb",
 ];
 const deskHeight = 1.43;
 const workstationChairYaw = Math.PI - 0.12;
+const meetingSeats = [
+  { x: -0.86, z: -1.35, yaw: 0, attendee: "woman" },
+  { x: 0.86, z: -1.35, yaw: 0 },
+  { x: -0.86, z: 1.35, yaw: Math.PI },
+  { x: 0.86, z: 1.35, yaw: Math.PI, attendee: "casual" },
+] as const;
 
-function enableModelShadows(model: Group) {
+function enableModelShadows(model: Object3D) {
   model.traverse((object) => {
     if (object instanceof Mesh) {
       object.castShadow = true;
@@ -74,25 +86,103 @@ function Keyboard() {
   );
 }
 
+function useCharacterPlayback(characters: { model: Object3D; clip?: AnimationClip }[]) {
+  const invalidate = useThree((state) => state.invalidate);
+
+  useEffect(() => {
+    const mixers = characters.flatMap(({ model, clip }) => {
+      if (!clip) return [];
+      const mixer = new AnimationMixer(model);
+      mixer.clipAction(clip).play();
+      return [mixer];
+    });
+    const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+    let timer: number | undefined;
+
+    function syncPlayback() {
+      window.clearInterval(timer);
+      if (reducedMotion.matches) {
+        mixers.forEach((mixer) => mixer.setTime(0));
+        invalidate();
+        return;
+      }
+      if (document.hidden) return;
+
+      let previousTime = performance.now();
+      timer = window.setInterval(() => {
+        const time = performance.now();
+        const delta = (time - previousTime) / 1000;
+        mixers.forEach((mixer) => mixer.update(delta));
+        previousTime = time;
+        invalidate();
+      }, 1000 / 24);
+    }
+
+    syncPlayback();
+    reducedMotion.addEventListener("change", syncPlayback);
+    document.addEventListener("visibilitychange", syncPlayback);
+    return () => {
+      window.clearInterval(timer);
+      reducedMotion.removeEventListener("change", syncPlayback);
+      document.removeEventListener("visibilitychange", syncPlayback);
+      mixers.forEach((mixer) => {
+        mixer.stopAllAction();
+        mixer.uncacheRoot(mixer.getRoot());
+      });
+    };
+  }, [characters, invalidate]);
+}
+
+function WorkingCharacter({ model }: { model: Object3D }) {
+  const mouse = model.getObjectByName("WorkstationMouse");
+  const primaryButton = mouse?.getObjectByName("MousePrimaryButton");
+  return (
+    <>
+      <primitive
+        object={model}
+        name="Seated Business Man by Quaternius"
+        position={[0.015, -0.013, 0.07]}
+        rotation={[0, workstationChairYaw, 0]}
+      />
+      {mouse && primaryButton ? <DeskMouse mount={mouse} primaryButton={primaryButton} /> : null}
+    </>
+  );
+}
+
 export function OfficeFurniture() {
-  const [deskAsset, chairAsset, whiteboardAsset, meetingTableAsset, meetingChairAsset, workerAsset] = useLoader(GLTFLoader, modelUrls);
+  const [
+    deskAsset, chairAsset, whiteboardAsset, meetingTableAsset, meetingChairAsset,
+    workerAsset, womanAsset, casualAsset, laptopAsset,
+  ] = useLoader(GLTFLoader, modelUrls);
   const [desk, chair, whiteboard, meetingTable, worker] = useMemo(() => [
     fitModel(deskAsset.scene.clone(), [0, -Math.PI / 2, 0], deskHeight),
     fitModel(chairAsset.scene.clone(), [0, workstationChairYaw, 0], 1.76),
     whiteboardAsset.scene.clone(),
     fitModel(meetingTableAsset.scene.clone(), [0, 0, 0], 1.38),
-    enableModelShadows(workerAsset.scene.clone()),
+    enableModelShadows(cloneRig(workerAsset.scene)),
   ], [deskAsset, chairAsset, whiteboardAsset, meetingTableAsset, workerAsset]);
   const meetingChairs = useMemo(() => {
     const chair = fitModel(meetingChairAsset.scene.clone(), [0, 0, 0], 1.76);
-
-    return [-1.35, 1.35].flatMap((z) => [-0.86, 0.86].map((x) => {
-      const seat = chair.clone();
-      seat.position.set(x, 0, z);
-      seat.rotation.y = z > 0 ? Math.PI : 0;
-      return seat;
-    }));
+    return meetingSeats.map((seat) => ({ ...seat, chair: chair.clone() }));
   }, [meetingChairAsset]);
+  const attendees = useMemo(() => ({
+    woman: {
+      model: enableModelShadows(cloneRig(womanAsset.scene)),
+      clip: womanAsset.animations[0],
+      screen: "notes",
+    },
+    casual: {
+      model: enableModelShadows(cloneRig(casualAsset.scene)),
+      clip: casualAsset.animations[0],
+      screen: "review",
+    },
+  } as const), [womanAsset, casualAsset]);
+  const characters = useMemo(() => [
+    { model: worker, clip: workerAsset.animations[0] },
+    attendees.woman,
+    attendees.casual,
+  ], [worker, workerAsset, attendees]);
+  useCharacterPlayback(characters);
 
   return (
     <>
@@ -103,18 +193,24 @@ export function OfficeFurniture() {
       </group>
       <group position={chairPosition}>
         <primitive object={chair} name="Chair by CMHT Oculus" />
-        <primitive
-          object={worker}
-          name="Seated Business Man by Quaternius"
-          position={[0.015, -0.013, 0.07]}
-          rotation={[0, workstationChairYaw, 0]}
-        />
+        <WorkingCharacter model={worker} />
       </group>
       <group position={meetingTablePosition}>
         <primitive object={meetingTable} name="Table by CreativeTrio" />
-        {meetingChairs.map((chair, index) => (
-          <primitive key={chair.uuid} object={chair} name={`Meeting chair ${index + 1}`} />
-        ))}
+        {meetingChairs.map((seat, index) => {
+          const attendee = "attendee" in seat ? attendees[seat.attendee] : undefined;
+          return (
+            <group key={seat.chair.uuid} position={[seat.x, 0, seat.z]} rotation={[0, seat.yaw, 0]}>
+              <primitive object={seat.chair} name={`Meeting chair ${index + 1}`} />
+              {attendee ? (
+                <>
+                  <primitive object={attendee.model} position={[0, 0, -0.08]} />
+                  <MeetingLaptop source={laptopAsset.scene} screen={attendee.screen} />
+                </>
+              ) : null}
+            </group>
+          );
+        })}
       </group>
       <primitive
         object={whiteboard}
