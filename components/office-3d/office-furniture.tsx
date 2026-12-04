@@ -7,7 +7,7 @@ import { DeskMouse } from "./desk-mouse";
 import { Box, useTexture } from "./geometry";
 import { MeetingLaptop } from "./meeting-laptop";
 import { WorkstationMonitors } from "./monitor";
-import { chairPosition, deskPosition, leftWallFace, meetingTablePosition } from "./room";
+import { chairPosition, deskPosition, leftWallFace, meetingTableExtension, meetingTablePosition } from "./room";
 import { createCanvasTexture } from "./textures";
 
 const modelUrls = [
@@ -23,11 +23,16 @@ const modelUrls = [
 ];
 const deskHeight = 1.43;
 const workstationChairYaw = Math.PI - 0.12;
+const whiteboardCenters = [-1.9, 1.9].map((offset) => meetingTablePosition[2] + offset);
 const meetingSeats = [
   { x: -0.86, z: -1.35, yaw: 0, attendee: "woman" },
   { x: 0.86, z: -1.35, yaw: 0 },
+  { x: meetingTableExtension - 0.86, z: -1.35, yaw: 0 },
+  { x: meetingTableExtension + 0.86, z: -1.35, yaw: 0 },
   { x: -0.86, z: 1.35, yaw: Math.PI },
   { x: 0.86, z: 1.35, yaw: Math.PI, attendee: "casual" },
+  { x: meetingTableExtension - 0.86, z: 1.35, yaw: Math.PI },
+  { x: meetingTableExtension + 0.86, z: 1.35, yaw: Math.PI },
 ] as const;
 
 function enableModelShadows(model: Object3D) {
@@ -55,6 +60,38 @@ function fitModel(
   fitted.add(enableModelShadows(model));
   fitted.scale.setScalar(height / size.y);
   return fitted;
+}
+
+function extendMeetingTable(model: Group) {
+  const table = fitModel(model, [0, 0, 0], 1.38);
+  table.updateMatrixWorld(true);
+  const { min, max } = new Box3().setFromObject(table, true);
+  const centerX = (min.x + max.x) / 2;
+  const originalLength = max.x - min.x;
+  const vertex = new Vector3();
+
+  table.traverse((object) => {
+    if (!(object instanceof Mesh)) return;
+    const geometry = object.geometry.clone();
+    const positions = geometry.getAttribute("position");
+    const toLocal = object.matrixWorld.clone().invert();
+
+    // Shift only the far end so the legs retain their proportions and the aisle stays clear.
+    for (let index = 0; index < positions.count; index++) {
+      vertex.fromBufferAttribute(positions, index).applyMatrix4(object.matrixWorld);
+      if (vertex.x <= centerX) continue;
+      vertex.x += originalLength;
+      vertex.applyMatrix4(toLocal);
+      positions.setXYZ(index, vertex.x, vertex.y, vertex.z);
+    }
+
+    geometry.computeVertexNormals();
+    geometry.computeBoundingBox();
+    geometry.computeBoundingSphere();
+    object.geometry = geometry;
+  });
+
+  return table;
 }
 
 function paintKeyboard() {
@@ -154,13 +191,18 @@ export function OfficeFurniture() {
     deskAsset, chairAsset, whiteboardAsset, meetingTableAsset, meetingChairAsset,
     workerAsset, womanAsset, casualAsset, laptopAsset,
   ] = useLoader(GLTFLoader, modelUrls);
-  const [desk, chair, whiteboard, meetingTable, worker] = useMemo(() => [
+  const [desk, chair, whiteboards, worker] = useMemo(() => [
     fitModel(deskAsset.scene.clone(), [0, -Math.PI / 2, 0], deskHeight),
     fitModel(chairAsset.scene.clone(), [0, workstationChairYaw, 0], 1.76),
-    whiteboardAsset.scene.clone(),
-    fitModel(meetingTableAsset.scene.clone(), [0, 0, 0], 1.38),
+    whiteboardCenters.map((z) => ({ z, model: whiteboardAsset.scene.clone() })),
     enableModelShadows(cloneRig(workerAsset.scene)),
-  ], [deskAsset, chairAsset, whiteboardAsset, meetingTableAsset, workerAsset]);
+  ], [deskAsset, chairAsset, whiteboardAsset, workerAsset]);
+  const meetingTable = useMemo(() => extendMeetingTable(meetingTableAsset.scene.clone()), [meetingTableAsset.scene]);
+  useEffect(() => () => {
+    meetingTable.traverse((object) => {
+      if (object instanceof Mesh) object.geometry.dispose();
+    });
+  }, [meetingTable]);
   const meetingChairs = useMemo(() => {
     const chair = fitModel(meetingChairAsset.scene.clone(), [0, 0, 0], 1.76);
     return meetingSeats.map((seat) => ({ ...seat, chair: chair.clone() }));
@@ -212,13 +254,16 @@ export function OfficeFurniture() {
           );
         })}
       </group>
-      <primitive
-        object={whiteboard}
-        name="Whiteboard by Poly by Google"
-        position={[leftWallFace + 0.005, 2.15, 0.45]}
-        rotation={[0, Math.PI / 2, 0]}
-        scale={2.9}
-      />
+      {whiteboards.map(({ z, model }, index) => (
+        <primitive
+          key={z}
+          object={model}
+          name={`Whiteboard ${index + 1} by Poly by Google`}
+          position={[leftWallFace + 0.005, 2.15, z]}
+          rotation={[0, Math.PI / 2, 0]}
+          scale={2.9}
+        />
+      ))}
     </>
   );
 }

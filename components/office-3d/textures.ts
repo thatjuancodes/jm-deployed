@@ -106,28 +106,60 @@ export function paintWalnutFloor(widthScale: number, depthScale: number) {
 export function paintWindow(aspectRatio: number) {
   const height = 450;
   const width = Math.round(height * aspectRatio);
-  const horizonX = width * 0.69;
 
   return paintTexture(width, height, (context) => {
     const sky = context.createLinearGradient(0, 0, 0, height);
-    sky.addColorStop(0, "#0b1325");
-    sky.addColorStop(0.54, "#1c2a43");
-    sky.addColorStop(1, "#373743");
+    sky.addColorStop(0, "#a4bbcf");
+    sky.addColorStop(0.54, "#cdd7d8");
+    sky.addColorStop(1, "#f2dbba");
     context.fillStyle = sky;
     context.fillRect(0, 0, width, height);
 
-    const horizon = context.createRadialGradient(horizonX, 426, 0, horizonX, 426, 400);
-    horizon.addColorStop(0, "#a6786736");
-    horizon.addColorStop(0.52, "#5e779737");
-    horizon.addColorStop(1, "#63759400");
-    context.fillStyle = horizon;
+    const sunX = width * 0.79;
+    const sunY = height * 0.42;
+    const glow = context.createRadialGradient(sunX, sunY, 8, sunX, sunY, height * 1.12);
+    glow.addColorStop(0, "#ffe4b1d6");
+    glow.addColorStop(0.38, "#ffd2a078");
+    glow.addColorStop(1, "#ffd2a000");
+    context.fillStyle = glow;
     context.fillRect(0, 0, width, height);
 
-    for (const [x, y, reflectionWidth, alpha] of [[0.44, 260, 25, 0.036], [0.82, 282, 64, 0.022]]) {
+    for (const [x, y, spread, opacity] of [
+      [0.16, 0.44, 0.19, 0.41],
+      [0.30, 0.50, 0.22, 0.34],
+      [0.54, 0.34, 0.16, 0.27],
+      [0.91, 0.50, 0.13, 0.41],
+    ]) {
+      context.save();
+      context.translate(x * width, y * height);
+      context.scale(spread * width, height * 0.073);
+      const cloud = context.createRadialGradient(0, 0, 0, 0, 0, 1);
+      cloud.addColorStop(0, `rgba(255, 246, 229, ${opacity})`);
+      cloud.addColorStop(1, "#fff6e500");
+      context.fillStyle = cloud;
+      context.fillRect(-1, -1, 2, 2);
+      context.restore();
+    }
+
+    const random = seededRandom(45);
+    for (const [color, base, minHeight, variation] of [
+      ["#909aa039", height * 0.99, 22, 54],
+      ["#8b939539", height, 14, 37],
+    ] as const) {
+      context.fillStyle = color;
+      for (let x = -24; x < width;) {
+        const buildingWidth = 34 + random() * 75;
+        const buildingHeight = minHeight + random() * variation;
+        context.fillRect(x, base - buildingHeight, buildingWidth, buildingHeight);
+        x += buildingWidth + 3 + random() * 12;
+      }
+    }
+
+    for (const [x, y, reflectionWidth, alpha] of [[0.44, 260, 25, 0.06], [0.82, 282, 64, 0.04]]) {
       context.save();
       context.translate(x * width, y);
       context.rotate(0.36);
-      context.fillStyle = `rgba(151, 185, 218, ${alpha})`;
+      context.fillStyle = `rgba(255, 244, 221, ${alpha})`;
       context.fillRect(-reflectionWidth / 2, -500, reflectionWidth, 1000);
       context.restore();
     }

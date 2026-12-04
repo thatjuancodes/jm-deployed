@@ -11,11 +11,12 @@ const OfficeScene = dynamic(() => import("./office-3d/scene"), { ssr: false });
 type PreviewState = "checking" | "loading" | "ready" | "unavailable";
 
 const zoomStep = 1 / 1.24;
+const orbitKeyStep = 2 * Math.PI / 180;
 const keyActions: Partial<Record<string, (controls: OrbitControls) => void>> = {
-  ArrowLeft: (controls) => controls.rotateLeft(0.13),
-  ArrowRight: (controls) => controls.rotateLeft(-0.13),
-  ArrowUp: (controls) => controls.rotateUp(0.1),
-  ArrowDown: (controls) => controls.rotateUp(-0.1),
+  ArrowLeft: (controls) => controls.rotateLeft(orbitKeyStep),
+  ArrowRight: (controls) => controls.rotateLeft(-orbitKeyStep),
+  ArrowUp: (controls) => controls.rotateUp(orbitKeyStep),
+  ArrowDown: (controls) => controls.rotateUp(-orbitKeyStep),
   "+": (controls) => controls.dollyIn(zoomStep),
   "=": (controls) => controls.dollyIn(zoomStep),
   "-": (controls) => controls.dollyOut(zoomStep),
@@ -104,7 +105,7 @@ export function OfficePreview() {
         </div>
       )}
       <p className="sr-only" id="office-camera-hint">
-        Drag or use the arrow keys to rotate. Scroll over the workstation, pinch, or use plus and minus to zoom.
+        Drag or use the arrow keys to tilt the view slightly. Scroll over the workstation, pinch, or use plus and minus to zoom.
         Double-click or press Home to reset. The monitors show a demo workflow with research, build, and review agents.
       </p>
       <a className="sr-only focus:not-sr-only focus:absolute focus:bottom-4 focus:left-4 focus:z-10 focus:rounded focus:bg-surface focus:p-3" href="/model-credits">
