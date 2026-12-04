@@ -13,11 +13,7 @@ type OfficeArtworkProps = {
 export function OfficeArtwork({ image, spots, onSelect }: OfficeArtworkProps) {
   const aspectRatio = image.width / image.height;
   return (
-    <figure
-      className="office-stage"
-      aria-label="Interactive office"
-      style={{ "--office-aspect-ratio": aspectRatio } as CSSProperties}
-    >
+    <figure className="office-artwork" aria-label="Interactive office">
       <div className="office-scene" style={{ aspectRatio }}>
         <Image
           alt={image.alt}
@@ -26,7 +22,7 @@ export function OfficeArtwork({ image, spots, onSelect }: OfficeArtworkProps) {
           width={image.width}
           height={image.height}
           draggable={false}
-          preload
+          loading="eager"
         />
         {spots.map((spot) => {
           const position = {

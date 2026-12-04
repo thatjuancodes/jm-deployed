@@ -1,6 +1,6 @@
 # The FDE Office
 
-An interactive portfolio for Juan Miguel Alvarez, Forward Deployed AI Engineering Lead. The office is a rendered image with accessible HTML hotspots and a conventional navigation directory.
+A full-screen interactive 3D office for Juan Miguel Alvarez, Forward Deployed AI Engineering Lead.
 
 ## Run locally
 
@@ -13,13 +13,23 @@ pnpm dev
 
 Open [localhost:3000](http://localhost:3000). Run `pnpm typecheck` to check TypeScript and `pnpm build` to generate the static site in `out/`. Netlify reads the build command and publish directory from `netlify.toml`.
 
-## Profile and links
+## Procedural 3D office
 
-Edit the panel copy in `components/office-content.ts`. Copy `.env.example` to `.env.local` to add a full résumé URL, a public email address, or a verified LinkedIn profile. For Netlify, set the same values as build environment variables. With the optional values empty, the site shows an on-site profile summary and links to a LinkedIn people search.
+The landing page opens directly into the full-screen office. The first HTML response displays a still of the same room while WebGL and the models load. Drag or swipe to orbit, scroll or pinch over a detail to zoom toward it, and double-click to reset. With the viewer focused, use the arrow keys to rotate, plus and minus to zoom, and Home to reset. The still also serves as the WebGL fallback.
+
+The floor has three times the area of the original room, with the original wall height and floor proportions. The rear windows run across the wall, the workstation sits in the back-left corner, and the supplied whiteboard is mounted on the left wall. A seated figure works at the workstation keyboard. The meeting table occupies the open floor on the right, with two chairs on each long side. The room, floor, monitors, keyboard, and windows are generated in React Three Fiber. The imported desk, figure, whiteboard, meeting table, and chairs load from GLB files in `public/models/`. Their creators are credited on the site's Model credits page.
+
+The three curved monitors loop through a demo workflow. A signal moves along each active route as Research, Build, and Review take turns. The roster and handoff log update together, and each cycle ends at the human approval step. Reduced-motion mode shows a still dashboard, and the loop pauses in background tabs. See the [monitor close-up](docs/visuals/office-3d-agent-monitors.webp), [seated workstation view](docs/visuals/office-3d-seated-worker.webp), and [default camera view](docs/visuals/office-3d-meeting-table.webp).
+
+The earlier captures show the [initial scene](docs/visuals/office-3d-initial.webp), the [lighting and framing pass](docs/visuals/office-3d-lighting-and-framing.webp), the [Phase 1 preview](docs/visuals/office-3d-phase-1.webp), the [first interactive viewer](docs/visuals/office-3d-default.webp), the [corner workstation](docs/visuals/office-3d-left-corner.webp), and the [full-screen office and whiteboard](docs/visuals/office-3d-fullscreen-whiteboard.webp).
+
+## Earlier portfolio layout
+
+The earlier portfolio components and profile copy remain in `components/` for reference.
 
 ## Office artwork
 
-The original office render lives at `public/images/fde-office.webp` (1448 × 1086). Replace the image, update its native width and height in `components/office-content.ts`, and enter each hotspot’s new pixel coordinates measured from the top left of the replacement image. The component scales positions with the artwork at every viewport size.
+The earlier illustrated office guide used `public/images/fde-office.webp` (1448 × 1086). The current landing still is `public/images/fde-office-meeting-table-poster.webp`, captured from the live 3D scene.
 
 Generated with the built-in ImageGen tool from the written brief.
 

@@ -1,0 +1,54 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+
+export const metadata: Metadata = { title: "Model credits | The FDE Office" };
+
+export default function ModelCredits() {
+  return (
+    <main className="mx-auto max-w-xl px-6 py-12">
+      <Link href="/" className="font-semibold text-accent underline underline-offset-4">Back to the office</Link>
+      <h1 className="mt-8 text-3xl font-semibold">Model credits</h1>
+      <p className="mt-3 text-secondary">
+        The models were scaled and positioned for the office scene.
+      </p>
+      <ul className="mt-8 space-y-5">
+        <li>
+          <a className="font-semibold text-accent underline underline-offset-4" href="https://poly.pizza/m/aB4-AS93Wd7">
+            Chair by CMHT Oculus
+          </a>
+          <p className="mt-1 text-secondary">Creative Commons Attribution</p>
+        </li>
+        <li>
+          <a className="font-semibold text-accent underline underline-offset-4" href="https://poly.pizza/m/7Z0bva7ec1s">
+            Adjustable Desk by jeff cobesign
+          </a>
+          <p className="mt-1 text-secondary">Creative Commons Attribution. Converted from the supplied OBJ and MTL files to GLB.</p>
+        </li>
+        <li>
+          <a className="font-semibold text-accent underline underline-offset-4" href="https://poly.pizza/m/3H2QAoXoHnC">
+            Whiteboard by Poly by Google
+          </a>
+          <p className="mt-1 text-secondary">Creative Commons Attribution. Converted from the supplied OBJ, MTL, and texture to GLB.</p>
+        </li>
+        <li>
+          <a className="font-semibold text-accent underline underline-offset-4" href="https://poly.pizza/m/KndwzSWSHR">
+            Table by CreativeTrio
+          </a>
+          <p className="mt-1 text-secondary">Public Domain (CC0). Converted from the supplied FBX to GLB.</p>
+        </li>
+        <li>
+          <a className="font-semibold text-accent underline underline-offset-4" href="https://poly.pizza/m/79mGqpyr6MK">
+            Regular Office Chair by Annie May
+          </a>
+          <p className="mt-1 text-secondary">Creative Commons Attribution. Converted from the supplied OBJ and MTL files to GLB.</p>
+        </li>
+        <li>
+          <a className="font-semibold text-accent underline underline-offset-4" href="https://poly.pizza/m/JFrLIKqvCH">
+            Business Man by Quaternius
+          </a>
+          <p className="mt-1 text-secondary">Public Domain (CC0). Posed and converted from the supplied FBX to GLB.</p>
+        </li>
+      </ul>
+    </main>
+  );
+}

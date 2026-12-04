@@ -12,7 +12,7 @@ const geist = localFont({
 export const metadata: Metadata = {
   title: "The FDE Office | Juan Miguel Alvarez",
   description:
-    "An interactive look into how Juan Miguel Alvarez leads engineering teams and turns complex business challenges into working AI products.",
+    "An interactive, full-screen 3D office for Juan Miguel Alvarez.",
 };
 
 export default function RootLayout({

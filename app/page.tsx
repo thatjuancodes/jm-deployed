@@ -1,5 +1,5 @@
-import { Portfolio } from "@/components/portfolio";
+import { OfficePreview } from "@/components/office-preview";
 
 export default function Home() {
-  return <Portfolio />;
+  return <OfficePreview />;
 }

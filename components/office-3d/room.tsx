@@ -1,0 +1,160 @@
+import { type ReactNode, useCallback } from "react";
+import { Box, useTexture } from "./geometry";
+import { paintContactShadow, paintPlaster, paintWalnutFloor, paintWindow } from "./textures";
+
+const originalFloor = { width: 7.1, depth: 5.85 };
+const floorScale = Math.sqrt(3);
+export const roomDimensions = {
+  width: originalFloor.width * floorScale,
+  depth: originalFloor.depth * floorScale,
+  height: 3.78,
+};
+const wallThickness = 0.18;
+export const leftWallFace = -roomDimensions.width / 2 + wallThickness / 2;
+const windowJambWidth = 0.12;
+export const deskPosition: [number, number, number] = [
+  -roomDimensions.width / 2 + 2.03,
+  0,
+  -roomDimensions.depth / 2 + 1.85,
+];
+export const chairPosition: [number, number, number] = [deskPosition[0] - 0.27, 0, deskPosition[2] + 1.15];
+export const meetingTablePosition: [number, number, number] = [3.35, 0.001, -0.8];
+
+export function WoodenFloor({ width, depth }: { width: number; depth: number }) {
+  const paintFloor = useCallback(
+    () => paintWalnutFloor(width / originalFloor.width, depth / originalFloor.depth),
+    [width, depth],
+  );
+  const wood = useTexture(paintFloor);
+
+  return (
+    <group>
+      <Box
+        size={[width + 0.17, 0.28, depth + 0.17]}
+        position={[0, -0.162, 0]}
+        color="#25282e"
+        radius={0.075}
+        roughness={0.46}
+        metalness={0.14}
+        receiveShadow
+      />
+      <Box size={[width + 0.02, 0.062, depth + 0.02]} position={[0, -0.032, 0]} color="#55372a" radius={0.013} />
+      <mesh position={[0, 0.001, 0]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
+        <planeGeometry args={[width, depth]} />
+        <meshStandardMaterial map={wood} bumpMap={wood} bumpScale={0.009} roughness={0.61} />
+      </mesh>
+    </group>
+  );
+}
+
+export function Window({ width, height }: { width: number; height: number }) {
+  const paintGlass = useCallback(() => paintWindow(width / height), [width, height]);
+  const glass = useTexture(paintGlass);
+  const frame = "#2d383f";
+  const paneCount = Math.max(1, Math.round(width / 1.6));
+
+  return (
+    <group>
+      <Box size={[width + 0.17, height + 0.16, 0.12]} position={[0, 0, -0.05]} color="#1f2c37" radius={0.027} />
+      <mesh position={[0, 0, 0.014]}>
+        <planeGeometry args={[width, height]} />
+        <meshBasicMaterial map={glass} toneMapped={false} />
+      </mesh>
+      {Array.from({ length: paneCount + 1 }, (_, index) => (
+        <Box
+          key={index}
+          size={[index === 0 || index === paneCount ? 0.075 : 0.052, height + 0.125, 0.105]}
+          position={[(index / paneCount - 0.5) * width, 0, 0.061]}
+          color={frame}
+          roughness={0.39}
+          metalness={0.5}
+          radius={0.01}
+        />
+      ))}
+      {[-1, -0.39, 1].map((fraction) => (
+        <Box
+          key={fraction}
+          size={[width + 0.125, fraction === -0.39 ? 0.051 : 0.087, 0.116]}
+          position={[0, fraction * height / 2, 0.06]}
+          color={frame}
+          roughness={0.39}
+          metalness={0.46}
+          radius={0.015}
+        />
+      ))}
+      <Box
+        size={[width + 0.28, 0.059, 0.26]}
+        position={[0, -height / 2 - 0.067, 0.083]}
+        color="#3e3a34"
+        radius={0.012}
+      />
+    </group>
+  );
+}
+
+export function Walls({ width, depth, height }: typeof roomDimensions) {
+  const plaster = useTexture(paintPlaster);
+  const wall = "#625f59";
+  const caps = "#302e2f";
+  const skirting = "#393630";
+  const sideX = -width / 2;
+  const rearZ = -depth / 2;
+  const windowWidth = width - 2 * windowJambWidth;
+  const windowHeight = height - 0.65;
+  const windowBottom = 0.37;
+  const windowTop = windowBottom + windowHeight;
+
+  return (
+    <group>
+      <Box size={[wallThickness, height, depth]} position={[sideX, height / 2, 0]} color={wall} map={plaster} radius={0.032} receiveShadow />
+      <Box size={[wallThickness + 0.042, 0.071, depth + 0.035]} position={[sideX, height, 0.01]} color={caps} radius={0.018} />
+      <Box size={[0.043, 0.13, depth - 0.09]} position={[sideX + 0.10, 0.072, -0.029]} color={skirting} radius={0.013} />
+
+      <Box size={[width, windowBottom, wallThickness]} position={[0, windowBottom / 2, rearZ]} color={wall} map={plaster} receiveShadow />
+      <Box size={[width, height - windowTop, wallThickness]} position={[0, (height + windowTop) / 2, rearZ]} color={wall} map={plaster} receiveShadow />
+      <Box size={[width + 0.04, 0.071, wallThickness + 0.042]} position={[-0.012, height, rearZ]} color={caps} radius={0.018} />
+      <Box size={[width - 0.17, 0.112, 0.049]} position={[0.066, 0.061, rearZ + 0.1]} color={skirting} radius={0.012} />
+
+      {[-1, 1].map((side) => (
+        <Box
+          key={side}
+          size={[windowJambWidth, windowHeight, wallThickness]}
+          position={[side * (width - windowJambWidth) / 2, windowBottom + windowHeight / 2, rearZ]}
+          color={wall}
+          map={plaster}
+          receiveShadow
+        />
+      ))}
+
+      <group position={[0, windowBottom + windowHeight / 2, rearZ + 0.078]}>
+        <Window width={windowWidth} height={windowHeight} />
+      </group>
+    </group>
+  );
+}
+
+export function Room({ children }: { children: ReactNode }) {
+  const contactShadow = useTexture(paintContactShadow);
+
+  return (
+    <group>
+      <mesh position={[0, -0.308, 0.17]} rotation={[-Math.PI / 2, 0, 0]}>
+        <planeGeometry args={[roomDimensions.width + 3.1, roomDimensions.depth + 3.05]} />
+        <meshBasicMaterial map={contactShadow} transparent opacity={0.86} depthWrite={false} />
+      </mesh>
+      <WoodenFloor width={roomDimensions.width} depth={roomDimensions.depth} />
+      <Walls {...roomDimensions} />
+      {[
+        { x: deskPosition[0], z: deskPosition[2], width: 4.1, depth: 3.1, opacity: 0.64 },
+        { x: chairPosition[0], z: chairPosition[2], width: 2.28, depth: 2.04, opacity: 0.86 },
+        { x: meetingTablePosition[0], z: meetingTablePosition[2], width: 4.3, depth: 2.5, opacity: 0.56 },
+      ].map(({ x, z, width, depth, opacity }) => (
+        <mesh key={z} position={[x, 0.004, z]} rotation={[-Math.PI / 2, 0, 0]}>
+          <planeGeometry args={[width, depth]} />
+          <meshBasicMaterial map={contactShadow} transparent opacity={opacity} depthWrite={false} polygonOffset polygonOffsetFactor={-1} />
+        </mesh>
+      ))}
+      {children}
+    </group>
+  );
+}

@@ -2,9 +2,9 @@
 
 import { Bot, Crosshair, FileText, MapPin, Monitor, PanelsTopLeft, Presentation } from "lucide-react";
 import { useRef, useState } from "react";
-import { OfficeArtwork } from "./office-artwork";
-import { officeImage, officeSpots, profile, type Section } from "./office-content";
+import { officeSpots, profile, type Section } from "./office-content";
 import { OfficeDetails } from "./office-details";
+import { OfficePreview } from "./office-preview";
 
 const spotIcons = {
   experience: Monitor,
@@ -24,6 +24,7 @@ export function Portfolio() {
   const [section, setSection] = useState<Section | null>(null);
   const opener = useRef<HTMLButtonElement | null>(null);
   const office = useRef<HTMLDivElement>(null);
+  const directory = useRef<HTMLElement>(null);
 
   function openSection(id: Section, trigger: HTMLButtonElement) {
     opener.current = trigger;
@@ -37,16 +38,18 @@ export function Portfolio() {
   }
 
   function exploreOffice() {
-    const scene = office.current;
+    const viewer = office.current?.querySelector<HTMLDivElement>(".office-webgl[data-ready='true']");
+    const hotspot = office.current?.querySelector<HTMLButtonElement>(":not([hidden]) > .office-artwork .hotspot");
+    const target = viewer ?? hotspot ?? directory.current?.querySelector("button");
     const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    scene?.scrollIntoView({ behavior: reduceMotion ? "instant" : "smooth", block: "nearest" });
-    scene?.querySelector("button")?.focus({ preventScroll: true });
+    target?.scrollIntoView({ behavior: reduceMotion ? "instant" : "smooth", block: "nearest" });
+    target?.focus({ preventScroll: true });
   }
 
   return (
-    <div className="shell" id="top">
+    <div className="landing" id="top">
       <a className="skip-link" href="#main">Skip to content</a>
-      <header className="masthead">
+      <header className="masthead shell">
         <a className="brand" href="#top" aria-label="JMA. — The FDE Office home">
           <span className="wordmark">JMA<span>.</span></span>
           <span className="brand-title">The FDE Office</span>
@@ -66,7 +69,7 @@ export function Portfolio() {
         </nav>
       </header>
 
-      <main className="main-content" id="main">
+      <main className="main-content shell" id="main">
         <div className="hero">
           <section className="intro" aria-labelledby="welcome">
             <p className="eyebrow flex items-center gap-3">
@@ -100,13 +103,12 @@ export function Portfolio() {
             </div>
           </section>
 
-          <div className="office" ref={office}>
-            <OfficeArtwork image={officeImage} spots={officeSpots} onSelect={openSection} />
-            <p className="scene-hint"><Crosshair size={15} aria-hidden="true" /> Select an object to explore</p>
+          <div className="office" id="office-view" ref={office}>
+            <OfficePreview />
           </div>
         </div>
 
-        <nav className="directory" aria-label="Office directory">
+        <nav className="directory" aria-label="Office directory" ref={directory}>
           {officeSpots.map(({ id, label, object }) => {
             const Icon = spotIcons[id];
 
