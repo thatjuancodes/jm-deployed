@@ -1,12 +1,12 @@
 import { useFrame, useThree } from "@react-three/fiber";
 import { useLayoutEffect, useMemo, useRef } from "react";
 import {
-  type AnimationAction, type AnimationClip, AnimationMixer, CurvePath, Group, LineCurve3, LoopOnce,
-  MathUtils, type Object3D, QuadraticBezierCurve3, Vector3,
+  type AnimationAction, type AnimationClip, AnimationMixer, Group, LoopOnce, MathUtils, type Object3D, Vector3,
 } from "three";
 import { officeSpeakers } from "../office-dialogue";
 import type { TalkPhase } from "../office-talk";
 import { chairPosition, meetingTablePosition, officeDoor, whiteboardPosition } from "./room";
+import { createWalkingRoute, turnToward } from "./walking-route";
 
 export const workstationChairYaw = Math.PI - 0.12;
 export const seatedOffset = [0.015, -0.013, 0.07] as const;
@@ -24,31 +24,9 @@ const waypoints = [
   board,
 ];
 
-function createRoute() {
-  const route = new CurvePath<Vector3>();
-  let start = waypoints[0];
-  for (let index = 1; index < waypoints.length - 1; index++) {
-    const corner = waypoints[index];
-    const incoming = start.clone().sub(corner).normalize();
-    const outgoing = waypoints[index + 1].clone().sub(corner).normalize();
-    const before = corner.clone().addScaledVector(incoming, 0.38);
-    const after = corner.clone().addScaledVector(outgoing, 0.38);
-    route.add(new LineCurve3(start, before));
-    route.add(new QuadraticBezierCurve3(before, corner, after));
-    start = after;
-  }
-  route.add(new LineCurve3(start, board));
-  return route;
-}
-
-const route = createRoute();
+const route = createWalkingRoute(waypoints, 0.38);
 const walkSpeed = 1.93;
 const walkDuration = route.getLength() / walkSpeed;
-
-function turn(from: number, to: number, amount: number) {
-  const difference = to - from;
-  return from + Math.atan2(Math.sin(difference), Math.cos(difference)) * amount;
-}
 
 export function PresentingCharacter({ model, animations, chair, phase, onArrive, onReturn }: {
   model: Object3D;
@@ -155,8 +133,8 @@ export function PresentingCharacter({ model, animations, chair, phase, onArrive,
       const heading = Math.atan2(sampleAhead.x, sampleAhead.z);
       const initialYaw = leaving ? workstationChairYaw : boardYaw;
       const finalYaw = leaving ? boardYaw : workstationChairYaw;
-      actor.rotation.y = turn(initialYaw, heading, MathUtils.smoothstep(movingTime, 0, 0.44));
-      actor.rotation.y = turn(actor.rotation.y, finalYaw, MathUtils.smoothstep(movingTime, walkDuration - 0.62, walkDuration));
+      actor.rotation.y = turnToward(initialYaw, heading, MathUtils.smoothstep(movingTime, 0, 0.44));
+      actor.rotation.y = turnToward(actor.rotation.y, finalYaw, MathUtils.smoothstep(movingTime, walkDuration - 0.62, walkDuration));
     }
 
     if (leaving) {

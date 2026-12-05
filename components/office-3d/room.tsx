@@ -1,7 +1,7 @@
 import { type ReactNode, useCallback } from "react";
 import { type CanvasTexture, DoubleSide } from "three";
 import { Box, useTexture } from "./geometry";
-import { Pantry, pantryFixtures, TiledPantryWall } from "./pantry";
+import { Pantry, pantryDoorFromFront, pantryDoorWidth, pantryFixtures, TiledPantryWall } from "./pantry";
 import { paintContactShadow, paintPlaster, paintWalnutFloor, paintWindow } from "./textures";
 
 const originalFloor = { width: 7.1, depth: 5.85 };
@@ -27,6 +27,7 @@ export const officeDoor = {
   z: partitionedOfficeBounds.back + 5.05,
   width: 1.58,
 };
+export const officeEntrance = { x: 5.85, z: roomDimensions.depth / 2 - 0.08, width: 1.82 };
 export const deskPosition: [number, number, number] = [
   partitionedOfficeBounds.right - 2.65,
   0,
@@ -53,12 +54,14 @@ const pantryWindow = {
   top: 3.42,
 };
 export const pantryWindowCenterZ = (pantryWindow.start + pantryWindow.end) / 2;
+export const pantryDoorCenterZ = pantryBounds.front - pantryDoorFromFront + pantryDoorWidth / 2;
 
 function pantryPosition([x, y, z]: readonly [number, number, number]) {
   return [pantryBounds.left + x, y, pantryBounds.back + z] as const;
 }
 
 export const waterCoolerPosition = pantryPosition(pantryFixtures.cooler);
+export const testimonialsHotspot = [waterCoolerPosition[0] + 0.65, 0.04, waterCoolerPosition[2] + 2.9] as const;
 export const pantryRefrigeratorPosition = pantryPosition(pantryFixtures.refrigerator);
 export const pantryCoffeePosition = pantryPosition(pantryFixtures.coffeeMachine);
 
@@ -221,6 +224,28 @@ function PartitionedOffice({ left, right, back, height, plaster }: {
   );
 }
 
+function OfficeEntrance() {
+  const { x, z, width } = officeEntrance;
+  const height = 3.24;
+  const frame = "#3e4548";
+  const rightWallWidth = roomDimensions.width / 2 - x - width / 2;
+  return (
+    <group name="Front-right office entrance" position={[x, 0, z]}>
+      <Box size={[width + 0.58, 0.21, 1.13]} position={[0, -0.104, 0.49]} color="#3a3936" radius={0.043} receiveShadow />
+      <Box size={[width + 0.16, 0.04, 0.29]} position={[0, 0.003, 0.026]} color="#686158" radius={0.008} />
+      {[-1, 1].map((side) => (
+        <Box key={side} size={[0.14, height, 0.24]} position={[side * (width + 0.14) / 2, height / 2, 0]}
+          color={frame} castShadow receiveShadow />
+      ))}
+      <Box size={[width + 0.28, 0.14, 0.24]} position={[0, height, 0]} color={frame} castShadow />
+      <Box size={[1.48, 0.65, 0.18]} position={[-width / 2 - 0.74, 0.325, 0]} color="#746d63" castShadow receiveShadow />
+      <Box size={[1.5, 0.056, 0.205]} position={[-width / 2 - 0.74, 0.65, 0]} color={frame} />
+      <Box size={[rightWallWidth, 0.65, 0.18]} position={[width / 2 + rightWallWidth / 2, 0.325, 0]} color="#746d63" castShadow receiveShadow />
+      <Box size={[rightWallWidth + 0.02, 0.056, 0.205]} position={[width / 2 + rightWallWidth / 2, 0.65, 0]} color={frame} />
+    </group>
+  );
+}
+
 export function Walls() {
   const { width, depth, height } = roomDimensions;
   const plaster = useTexture(paintPlaster);
@@ -279,6 +304,7 @@ export function Walls() {
       </group>
       <PartitionedOffice {...partitionedOfficeBounds} height={height} plaster={plaster} />
       <Pantry {...pantryBounds} />
+      <OfficeEntrance />
     </group>
   );
 }

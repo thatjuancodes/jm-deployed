@@ -7,6 +7,7 @@ import type { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { officePoster } from "./office-content";
 import { OfficeDialogue } from "./office-dialogue";
 import { OfficeTalk, type TalkPhase, talkSlides } from "./office-talk";
+import type { PantryLine } from "./pantry-testimonials";
 
 const OfficeScene = dynamic(() => import("./office-3d/scene"), { ssr: false });
 
@@ -61,12 +62,16 @@ export function OfficePreview() {
   const [preview, setPreview] = useState<PreviewState>("checking");
   const [phase, setPhase] = useState<TalkPhase>("idle");
   const [step, setStep] = useState(0);
+  const [pantryLine, setPantryLine] = useState<PantryLine | null>(null);
+  const [requestedPantryQuote, requestPantryQuote] = useState(0);
   const controls = useRef<OrbitControls | null>(null);
   const focusDesk = useRef<(() => void) | null>(null);
+  const focusPantry = useRef<(() => void) | null>(null);
   const viewer = useRef<HTMLDivElement>(null);
   const speechBubble = useRef<HTMLParagraphElement | null>(null);
   const meetingHotspot = useRef<HTMLButtonElement | null>(null);
   const deskHotspot = useRef<HTMLButtonElement | null>(null);
+  const pantryHotspot = useRef<HTMLButtonElement | null>(null);
   const requestFrame = useRef<(() => void) | null>(null);
   const ready = preview === "ready";
   const onReady = useCallback(() => setPreview((current) => current === "loading" ? "ready" : current), []);
@@ -106,7 +111,7 @@ export function OfficePreview() {
 
   useEffect(() => {
     requestFrame.current?.();
-  }, [ready, phase]);
+  }, [ready, phase, pantryLine]);
 
   function handleCameraKey(event: KeyboardEvent<HTMLDivElement>) {
     if (event.key === "Escape" && phase === "presenting") {
@@ -126,7 +131,7 @@ export function OfficePreview() {
   return (
     <main className="office-landing">
       <header className="office-title">
-        <h1>JM Alvarez</h1>
+        <h1><span>JM</span> Alvarez</h1>
         <p>Lead AI FDE</p>
       </header>
       {!ready && (
@@ -154,10 +159,15 @@ export function OfficePreview() {
             <OfficeScene
               controlsRef={controls}
               focusDeskRef={focusDesk}
+              focusPantryRef={focusPantry}
               bubbleRef={speechBubble}
               meetingHotspotRef={meetingHotspot}
               deskHotspotRef={deskHotspot}
+              pantryHotspotRef={pantryHotspot}
               requestFrame={requestFrame}
+              ready={ready}
+              requestedPantryQuote={requestedPantryQuote}
+              onPantrySpeech={setPantryLine}
               phase={phase}
               step={step}
               onStart={onStartTalk}
@@ -171,11 +181,16 @@ export function OfficePreview() {
             <>
               <OfficeHotspot buttonRef={meetingHotspot} label="Collaborate and present" onClick={onStartTalk} />
               <OfficeHotspot buttonRef={deskHotspot} label="Orchestrate agentic swarms" onClick={() => focusDesk.current?.()} />
+              <OfficeHotspot buttonRef={pantryHotspot} label="Water cooler testimonials" onClick={() => {
+                focusPantry.current?.();
+                requestPantryQuote((request) => request + 1);
+              }} />
             </>
           )}
           <OfficeDialogue
-            ready={ready && phase === "idle"}
+            ready={ready && phase === "idle" && !pantryLine}
             presentationLine={phase === "presenting" ? talkSlides[step].quote : undefined}
+            pantryLine={phase === "idle" ? pantryLine ?? undefined : undefined}
             bubbleRef={speechBubble}
             requestFrame={requestFrame}
           />
@@ -186,6 +201,7 @@ export function OfficePreview() {
         Drag or use the arrow keys to tilt the view slightly. Scroll over the workstation, pinch, or use plus and minus to zoom.
         Double-click or press Home to reset. The monitors show a demo workflow with research, build, and review agents.
         Select Collaborate and present to join JM at the whiteboard. Select Orchestrate agentic swarms to zoom in on his monitors, or select it again to return to the overview.
+        Select Water cooler testimonials to zoom in on the pantry conversation.
       </p>
       <a className="sr-only focus:not-sr-only focus:absolute focus:bottom-4 focus:left-4 focus:z-10 focus:rounded focus:bg-surface focus:p-3" href="/model-credits">
         Model credits

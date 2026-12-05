@@ -6,12 +6,18 @@ import { type Camera, Object3D, OrthographicCamera, Vector3 } from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { officeSpeakers, type OfficeSpeaker } from "../office-dialogue";
 import type { TalkPhase } from "../office-talk";
+import type { PantryLine } from "../pantry-testimonials";
 import { OfficeFurniture } from "./office-furniture";
-import { deskHotspot, deskPosition, leftWallFace, meetingHotspot, pantryWindowCenterZ, Room, roomDimensions } from "./room";
+import { PantryVisitors } from "./pantry-visitors";
+import {
+  deskHotspot, deskPosition, leftWallFace, meetingHotspot, pantryWindowCenterZ, Room,
+  roomDimensions, testimonialsHotspot, waterCoolerPosition,
+} from "./room";
 
 const cameraPosition: [number, number, number] = [11, 8.95, 13];
 const cameraTarget: [number, number, number] = [0, 1.78, 0];
 const workstationTarget = new Vector3(deskPosition[0], 1.99, deskPosition[2] - 0.3);
+const pantryTarget = new Vector3(waterCoolerPosition[0] + 2.65, 1.63, waterCoolerPosition[2] + 2.24);
 const yaw = Math.atan2(cameraPosition[0], cameraPosition[2]);
 const pitch = Math.atan2(cameraPosition[1] - cameraTarget[1], Math.hypot(cameraPosition[0], cameraPosition[2]));
 const polarAngle = Math.PI / 2 - pitch;
@@ -19,7 +25,7 @@ const orbitLimit = 5 * Math.PI / 180;
 const initialZoom = 0.9;
 const detailZoom = 4;
 const floorWidth = roomDimensions.width + 0.2;
-const floorDepth = roomDimensions.depth + 0.2;
+const floorDepth = roomDimensions.depth + 1.15;
 
 function fitOverview(width: number, height: number, azimuth: number, elevation: number) {
   const sceneWidth = floorWidth * Math.cos(azimuth) + floorDepth * Math.sin(azimuth);
@@ -28,9 +34,10 @@ function fitOverview(width: number, height: number, azimuth: number, elevation: 
   return Math.min(width / sceneWidth, height / sceneHeight) * 0.98;
 }
 
-function OfficeCamera({ controlsRef, focusDeskRef }: {
+function OfficeCamera({ controlsRef, focusDeskRef, focusPantryRef }: {
   controlsRef: RefObject<OrbitControls | null>;
   focusDeskRef: RefObject<(() => void) | null>;
+  focusPantryRef: RefObject<(() => void) | null>;
 }) {
   const camera = useThree((state) => state.camera);
   const canvas = useThree((state) => state.gl.domElement);
@@ -88,23 +95,27 @@ function OfficeCamera({ controlsRef, focusDeskRef }: {
     updateFraming();
     controls.addEventListener("change", updateFraming);
     controls.update();
-    focusDeskRef.current = () => {
-      if (controls.target.distanceToSquared(workstationTarget) < 0.01) {
+    const focus = (target: Vector3, zoom: number) => {
+      if (controls.target.distanceToSquared(target) < 0.01) {
         controls.reset();
         return;
       }
 
-      camera.position.sub(controls.target).add(workstationTarget);
-      controls.target.copy(workstationTarget);
-      camera.zoom = Math.min(controls.zoom0 * 3.2, controls.maxZoom);
+      camera.position.sub(controls.target).add(target);
+      controls.target.copy(target);
+      camera.zoom = Math.min(controls.zoom0 * zoom, controls.maxZoom);
       controls.update();
       updateFraming();
     };
+
+    focusDeskRef.current = () => focus(workstationTarget, 3.2);
+    focusPantryRef.current = () => focus(pantryTarget, 2.38);
     return () => {
       controls.removeEventListener("change", updateFraming);
       focusDeskRef.current = null;
+      focusPantryRef.current = null;
     };
-  }, [camera, controlsRef, focusDeskRef, height, invalidate, width]);
+  }, [camera, controlsRef, focusDeskRef, focusPantryRef, height, invalidate, width]);
 
   return null;
 }
@@ -199,10 +210,11 @@ function placeHotspot(element: HTMLButtonElement, point: readonly [number, numbe
   }
 }
 
-function OfficeOverlayAnchors({ bubbleRef, meetingHotspotRef, deskHotspotRef, requestFrame }: {
+function OfficeOverlayAnchors({ bubbleRef, meetingHotspotRef, deskHotspotRef, pantryHotspotRef, requestFrame }: {
   bubbleRef: RefObject<HTMLParagraphElement | null>;
   meetingHotspotRef: RefObject<HTMLButtonElement | null>;
   deskHotspotRef: RefObject<HTMLButtonElement | null>;
+  pantryHotspotRef: RefObject<HTMLButtonElement | null>;
   requestFrame: RefObject<(() => void) | null>;
 }) {
   const projected = useMemo(() => new Vector3(), []);
@@ -218,11 +230,13 @@ function OfficeOverlayAnchors({ bubbleRef, meetingHotspotRef, deskHotspotRef, re
     const bubble = bubbleRef.current;
     const table = meetingHotspotRef.current;
     const desk = deskHotspotRef.current;
+    const pantry = pantryHotspotRef.current;
     const speaker = bubble?.dataset.speaker as OfficeSpeaker | undefined;
     const showBubble = bubble && !bubble.hidden && speaker;
-    if (table || desk || showBubble) camera.updateMatrixWorld();
+    if (table || desk || pantry || showBubble) camera.updateMatrixWorld();
     if (table) placeHotspot(table, meetingHotspot, projected, camera, size);
     if (desk) placeHotspot(desk, deskHotspot, projected, camera, size);
+    if (pantry) placeHotspot(pantry, testimonialsHotspot, projected, camera, size);
 
     if (!showBubble) {
       target.current = null;
@@ -262,10 +276,15 @@ function OfficeOverlayAnchors({ bubbleRef, meetingHotspotRef, deskHotspotRef, re
 export default function OfficeScene({
   controlsRef,
   focusDeskRef,
+  focusPantryRef,
   bubbleRef,
   meetingHotspotRef,
   deskHotspotRef,
+  pantryHotspotRef,
   requestFrame,
+  ready,
+  requestedPantryQuote,
+  onPantrySpeech,
   phase,
   step,
   onStart,
@@ -276,10 +295,15 @@ export default function OfficeScene({
 }: {
   controlsRef: RefObject<OrbitControls | null>;
   focusDeskRef: RefObject<(() => void) | null>;
+  focusPantryRef: RefObject<(() => void) | null>;
   bubbleRef: RefObject<HTMLParagraphElement | null>;
   meetingHotspotRef: RefObject<HTMLButtonElement | null>;
   deskHotspotRef: RefObject<HTMLButtonElement | null>;
+  pantryHotspotRef: RefObject<HTMLButtonElement | null>;
   requestFrame: RefObject<(() => void) | null>;
+  ready: boolean;
+  requestedPantryQuote: number;
+  onPantrySpeech: (line: PantryLine | null) => void;
   phase: TalkPhase;
   step: number;
   onStart: () => void;
@@ -297,13 +321,15 @@ export default function OfficeScene({
       shadows="percentage"
       gl={{ alpha: true, antialias: true, powerPreference: "low-power" }}
     >
-      <OfficeCamera controlsRef={controlsRef} focusDeskRef={focusDeskRef} />
+      <OfficeCamera controlsRef={controlsRef} focusDeskRef={focusDeskRef} focusPantryRef={focusPantryRef} />
       <OfficeLighting />
       <Suspense fallback={null}>
         <Room>
           <OfficeFurniture phase={phase} step={step} onStart={onStart} onArrive={onArrive} onReturn={onReturn} />
         </Room>
-        <OfficeOverlayAnchors bubbleRef={bubbleRef} meetingHotspotRef={meetingHotspotRef} deskHotspotRef={deskHotspotRef} requestFrame={requestFrame} />
+        <OfficeOverlayAnchors bubbleRef={bubbleRef} meetingHotspotRef={meetingHotspotRef} deskHotspotRef={deskHotspotRef}
+          pantryHotspotRef={pantryHotspotRef} requestFrame={requestFrame} />
+        <PantryVisitors enabled={ready} request={requestedPantryQuote} onSpeech={onPantrySpeech} />
       </Suspense>
       <RendererStatus onReady={onReady} onUnavailable={onUnavailable} />
     </Canvas>

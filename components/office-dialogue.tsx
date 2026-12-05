@@ -1,13 +1,19 @@
-import { type RefObject, useEffect, useLayoutEffect, useState } from "react";
+import { type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
+import type { PantryLine } from "./pantry-testimonials";
 
 export const officeSpeakers = {
   jm: { actor: "Seated Business Man by Quaternius", label: "JM" },
   presenter: { actor: "JM at the whiteboard", label: "JM" },
   window: { actor: "Colleague by the window", label: "Colleague by the window" },
   aisle: { actor: "Colleague by the aisle", label: "Colleague by the aisle" },
+  pantryOne: { actor: "Pantry visitor one", label: "Pantry visitor" },
+  pantryTwo: { actor: "Pantry visitor two", label: "Pantry visitor" },
+  pantryThree: { actor: "Pantry visitor three", label: "Pantry visitor" },
+  pantryFour: { actor: "Pantry visitor four", label: "Pantry visitor" },
 };
 
 export type OfficeSpeaker = keyof typeof officeSpeakers;
+export const pantrySpeakers = ["pantryOne", "pantryTwo", "pantryThree", "pantryFour"] as const;
 
 const dialogue = [
   { speaker: "jm", text: "Orchestrating coding swarms…" },
@@ -32,22 +38,22 @@ const dialogue = [
 
 const quietDuration = 2100;
 
-export function OfficeDialogue({ ready, presentationLine, bubbleRef, requestFrame }: {
+export function OfficeDialogue({ ready, presentationLine, pantryLine, bubbleRef, requestFrame }: {
   ready: boolean;
   presentationLine?: string;
+  pantryLine?: PantryLine;
   bubbleRef: RefObject<HTMLParagraphElement | null>;
   requestFrame: RefObject<(() => void) | null>;
 }) {
   const [line, setLine] = useState<(typeof dialogue)[number] | null>(null);
+  const next = useRef(0);
 
   useEffect(() => {
     if (!ready) return;
     let timer: number;
-    let next = 0;
-
     function speak() {
-      const current = dialogue[next];
-      next = (next + 1) % dialogue.length;
+      const current = dialogue[next.current];
+      next.current = (next.current + 1) % dialogue.length;
       setLine(current);
       timer = window.setTimeout(quiet, Math.max(3600, 1700 + current.text.length * 48));
     }
@@ -68,7 +74,10 @@ export function OfficeDialogue({ ready, presentationLine, bubbleRef, requestFram
 
   const current = presentationLine
     ? { speaker: "presenter" as const, text: presentationLine }
-    : ready ? line : null;
+    : pantryLine
+      ? { speaker: pantrySpeakers[pantryLine.visitor], text: pantryLine.text }
+      : ready ? line : null;
+  const credit = presentationLine ? undefined : pantryLine?.testimonial;
 
   useLayoutEffect(() => {
     if (bubbleRef.current) bubbleRef.current.style.visibility = "hidden";
@@ -76,8 +85,13 @@ export function OfficeDialogue({ ready, presentationLine, bubbleRef, requestFram
   }, [current?.speaker, current?.text, bubbleRef, requestFrame]);
 
   return (
-    <p ref={bubbleRef} className="office-speech" data-speaker={current?.speaker} hidden={!current}>
-      {current ? (
+    <p ref={bubbleRef} className="office-speech" data-speaker={current?.speaker} data-testimonial={Boolean(credit)} hidden={!current}>
+      {credit ? (
+        <>
+          <q>{credit.text}</q>
+          <span className="office-speech-credit">{credit.author}<span>{credit.role}</span></span>
+        </>
+      ) : current ? (
         <>
           <span className="sr-only">{officeSpeakers[current.speaker].label} says </span>
           {current.text}
