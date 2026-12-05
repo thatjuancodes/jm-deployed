@@ -9,7 +9,7 @@ export const officePoster = {
   src: "/images/fde-office-meeting-table-poster.webp",
   width: 1440,
   height: 900,
-  alt: "A sunlit 3D office with two people at a meeting table beside the window-side whiteboard and JM at his computer in the right-hand office",
+  alt: "A sunlit 3D office with a tiled kitchenette on the left, two people at the meeting table, and JM at his computer in the right-hand office",
 };
 
 export const profile = {

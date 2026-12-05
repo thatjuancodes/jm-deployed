@@ -1,6 +1,7 @@
 import { type ReactNode, useCallback } from "react";
 import { type CanvasTexture, DoubleSide } from "three";
 import { Box, useTexture } from "./geometry";
+import { Pantry, pantryFixtures, TiledPantryWall } from "./pantry";
 import { paintContactShadow, paintPlaster, paintWalnutFloor, paintWindow } from "./textures";
 
 const originalFloor = { width: 7.1, depth: 5.85 };
@@ -37,6 +38,29 @@ export const meetingTableExtension = 3.46;
 export const whiteboardPosition = [leftWallFace + 0.005, 2.15, rearWallZ + 2.28] as const;
 export const meetingHotspot = [meetingTablePosition[0] + meetingTableExtension / 2, 1.4, meetingTablePosition[2]] as const;
 export const deskHotspot = [deskPosition[0] + 0.88, 1.47, deskPosition[2] + 0.43] as const;
+const originalPantryBack = 2.58;
+const pantryFront = roomDimensions.depth / 2 - 0.11;
+const pantryBounds = {
+  left: leftWallFace,
+  back: originalPantryBack - (pantryFront - originalPantryBack) / 2,
+  width: roomDimensions.width / 2,
+  front: pantryFront,
+};
+const pantryWindow = {
+  start: originalPantryBack + 0.26,
+  end: pantryBounds.front - 0.18,
+  bottom: 1.49,
+  top: 3.42,
+};
+export const pantryWindowCenterZ = (pantryWindow.start + pantryWindow.end) / 2;
+
+function pantryPosition([x, y, z]: readonly [number, number, number]) {
+  return [pantryBounds.left + x, y, pantryBounds.back + z] as const;
+}
+
+export const waterCoolerPosition = pantryPosition(pantryFixtures.cooler);
+export const pantryRefrigeratorPosition = pantryPosition(pantryFixtures.refrigerator);
+export const pantryCoffeePosition = pantryPosition(pantryFixtures.coffeeMachine);
 
 export function WoodenFloor({ width, depth }: { width: number; depth: number }) {
   const paintFloor = useCallback(
@@ -208,10 +232,28 @@ export function Walls() {
   const windowHeight = height - 0.65;
   const windowBottom = 0.37;
   const windowTop = windowBottom + windowHeight;
+  const pantryWindowHeight = pantryWindow.top - pantryWindow.bottom;
+  const leftSolidLength = pantryBounds.back - rearZ;
+  const leftPantryLength = depth / 2 - pantryBounds.back;
+  const leftPantryCenter = pantryBounds.back + leftPantryLength / 2;
 
   return (
     <group>
-      <Box size={[wallThickness, height, depth]} position={[sideX, height / 2, 0]} color={wall} map={plaster} radius={0.032} receiveShadow />
+      <Box size={[wallThickness, height, leftSolidLength]} position={[sideX, height / 2, rearZ + leftSolidLength / 2]}
+        color={wall} map={plaster} radius={0.018} castShadow receiveShadow />
+      <TiledPantryWall width={leftPantryLength} height={pantryWindow.bottom}
+        position={[sideX, pantryWindow.bottom / 2, leftPantryCenter]} yaw={Math.PI / 2} />
+      <Box size={[wallThickness, height - pantryWindow.top, leftPantryLength]}
+        position={[sideX, (height + pantryWindow.top) / 2, leftPantryCenter]} color={wall} map={plaster} castShadow receiveShadow />
+      {[[pantryBounds.back, pantryWindow.start], [pantryWindow.end, depth / 2]].map(([start, end]) => (
+        <Box key={start} size={[wallThickness, pantryWindowHeight, end - start]}
+          position={[sideX, pantryWindow.bottom + pantryWindowHeight / 2, (start + end) / 2]}
+          color={wall} map={plaster} castShadow receiveShadow />
+      ))}
+      <group name="Left pantry windows" position={[sideX + 0.078, pantryWindow.bottom + pantryWindowHeight / 2, pantryWindowCenterZ]}
+        rotation={[0, Math.PI / 2, 0]}>
+        <Window width={pantryWindow.end - pantryWindow.start} height={pantryWindowHeight} paneCount={3} />
+      </group>
       <Box size={[wallThickness + 0.042, 0.071, depth + 0.035]} position={[sideX, height, 0.01]} color={caps} radius={0.018} />
       <Box size={[0.043, 0.13, depth - 0.09]} position={[sideX + 0.10, 0.072, -0.029]} color={skirting} radius={0.013} />
 
@@ -236,6 +278,7 @@ export function Walls() {
         <Window width={windowWidth} height={windowHeight} paneCount={paneCount} />
       </group>
       <PartitionedOffice {...partitionedOfficeBounds} height={height} plaster={plaster} />
+      <Pantry {...pantryBounds} />
     </group>
   );
 }
@@ -254,6 +297,8 @@ export function Room({ children }: { children: ReactNode }) {
       {[
         { x: deskPosition[0], z: deskPosition[2], width: 4.1, depth: 3.1, opacity: 0.64 },
         { x: chairPosition[0], z: chairPosition[2], width: 2.28, depth: 2.04, opacity: 0.86 },
+        { x: waterCoolerPosition[0], z: waterCoolerPosition[2], width: 1.16, depth: 1.14, opacity: 0.62, y: 0.01 },
+        { x: pantryRefrigeratorPosition[0], z: pantryRefrigeratorPosition[2], width: 2.08, depth: 2.11, opacity: 0.64, y: 0.01 },
         {
           x: meetingTablePosition[0] + meetingTableExtension / 2,
           z: meetingTablePosition[2],
@@ -261,8 +306,8 @@ export function Room({ children }: { children: ReactNode }) {
           depth: 2.5,
           opacity: 0.56,
         },
-      ].map(({ x, z, width, depth, opacity }) => (
-        <mesh key={z} position={[x, 0.004, z]} rotation={[-Math.PI / 2, 0, 0]}>
+      ].map(({ x, y = 0.004, z, width, depth, opacity }) => (
+        <mesh key={z} position={[x, y, z]} rotation={[-Math.PI / 2, 0, 0]}>
           <planeGeometry args={[width, depth]} />
           <meshBasicMaterial map={contactShadow} transparent opacity={opacity} depthWrite={false} polygonOffset polygonOffsetFactor={-1} />
         </mesh>

@@ -9,8 +9,12 @@ import { DeskMouse } from "./desk-mouse";
 import { Box, useTexture } from "./geometry";
 import { MeetingLaptop } from "./meeting-laptop";
 import { WorkstationMonitors } from "./monitor";
+import { pantryWorktopDepth } from "./pantry";
 import { PresentingCharacter, seatedOffset, workstationChairYaw } from "./presenting-character";
-import { chairPosition, deskPosition, meetingTableExtension, meetingTablePosition, whiteboardPosition } from "./room";
+import {
+  chairPosition, deskPosition, meetingTableExtension, meetingTablePosition, pantryCoffeePosition,
+  pantryRefrigeratorPosition, waterCoolerPosition, whiteboardPosition,
+} from "./room";
 import { createCanvasTexture } from "./textures";
 import { WhiteboardNotes } from "./whiteboard-notes";
 
@@ -25,8 +29,13 @@ const modelUrls = [
   "/models/casual-character-seated-kZ3DmIoGip.glb",
   "/models/laptop-UGOWjMUC5U.glb",
   "/models/business-man-presenting-JFrLIKqvCH.glb",
+  "/models/water-cooler-zWi9p5FSxD.glb",
+  "/models/refrigerator-0UWI09eTftZ.glb",
+  "/models/coffee-machine-EWVe4TaOiB.glb",
 ];
 const deskHeight = 1.43;
+// The supplied refrigerator mesh has its door face baked in at a -133° heading.
+const refrigeratorYaw = 133 * Math.PI / 180;
 const meetingSeats = [
   { x: -0.86, z: -1.35, yaw: 0, attendee: "woman" },
   { x: 0.86, z: -1.35, yaw: 0 },
@@ -52,6 +61,7 @@ function fitModel(
   model: Group,
   rotation: [number, number, number],
   height: number,
+  depth?: number,
 ) {
   model.rotation.set(...rotation);
   const bounds = new Box3().setFromObject(model, true);
@@ -62,6 +72,7 @@ function fitModel(
   const fitted = new Group();
   fitted.add(enableModelShadows(model));
   fitted.scale.setScalar(height / size.y);
+  if (depth !== undefined) fitted.scale.z = depth / size.z;
   return fitted;
 }
 
@@ -240,7 +251,7 @@ export function OfficeFurniture({ phase, step, onStart, onArrive, onReturn }: {
 }) {
   const [
     deskAsset, chairAsset, whiteboardAsset, meetingTableAsset, meetingChairAsset,
-    workerAsset, womanAsset, casualAsset, laptopAsset, presenterAsset,
+    workerAsset, womanAsset, casualAsset, laptopAsset, presenterAsset, waterCoolerAsset, refrigeratorAsset, coffeeAsset,
   ] = useLoader(GLTFLoader, modelUrls);
   const [desk, chair, whiteboard, worker] = useMemo(() => [
     fitModel(deskAsset.scene.clone(), [0, -Math.PI / 2, 0], deskHeight),
@@ -250,6 +261,9 @@ export function OfficeFurniture({ phase, step, onStart, onArrive, onReturn }: {
   ], [deskAsset, chairAsset, whiteboardAsset, workerAsset]);
   const presenter = useMemo(() => enableModelShadows(cloneRig(presenterAsset.scene)), [presenterAsset.scene]);
   const meetingTable = useMemo(() => extendMeetingTable(meetingTableAsset.scene.clone()), [meetingTableAsset.scene]);
+  const waterCooler = useMemo(() => fitModel(waterCoolerAsset.scene.clone(), [0, -Math.PI / 12, 0], 2.42), [waterCoolerAsset.scene]);
+  const refrigerator = useMemo(() => fitModel(refrigeratorAsset.scene.clone(), [0, refrigeratorYaw, 0], 2.66, pantryWorktopDepth), [refrigeratorAsset.scene]);
+  const coffeeMachine = useMemo(() => fitModel(coffeeAsset.scene.clone(), [0, 0, 0], 0.81), [coffeeAsset.scene]);
   useEffect(() => () => {
     meetingTable.traverse((object) => {
       if (object instanceof Mesh) object.geometry.dispose();
@@ -327,6 +341,9 @@ export function OfficeFurniture({ phase, step, onStart, onArrive, onReturn }: {
         rotation={[0, Math.PI / 2, 0]}
         scale={2.9}
       />
+      <primitive object={waterCooler} name="Water Cooler by J-Toastie" position={waterCoolerPosition} />
+      <primitive object={refrigerator} name="Refrigerator by Tiff Eidmann" position={pantryRefrigeratorPosition} />
+      <primitive object={coffeeMachine} name="Coffee Machine by J-Toastie" position={pantryCoffeePosition} />
       {phase === "presenting" && <WhiteboardNotes step={step} />}
     </>
   );

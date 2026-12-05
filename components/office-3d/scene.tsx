@@ -2,12 +2,12 @@
 
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { type RefObject, Suspense, useEffect, useLayoutEffect, useMemo, useRef } from "react";
-import { type Camera, type Object3D, OrthographicCamera, Vector3 } from "three";
+import { type Camera, Object3D, OrthographicCamera, Vector3 } from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { officeSpeakers, type OfficeSpeaker } from "../office-dialogue";
 import type { TalkPhase } from "../office-talk";
 import { OfficeFurniture } from "./office-furniture";
-import { deskHotspot, deskPosition, meetingHotspot, Room, roomDimensions } from "./room";
+import { deskHotspot, deskPosition, leftWallFace, meetingHotspot, pantryWindowCenterZ, Room, roomDimensions } from "./room";
 
 const cameraPosition: [number, number, number] = [11, 8.95, 13];
 const cameraTarget: [number, number, number] = [0, 1.78, 0];
@@ -136,6 +136,11 @@ function RendererStatus({ onReady, onUnavailable }: { onReady: () => void; onUna
 
 function OfficeLighting() {
   const shadowExtent = Math.hypot(roomDimensions.width, roomDimensions.depth) / 2 + 1;
+  const pantrySunTarget = useMemo(() => {
+    const target = new Object3D();
+    target.position.set(leftWallFace + 4.12, 0.1, pantryWindowCenterZ - 0.16);
+    return target;
+  }, []);
 
   return (
     <>
@@ -155,6 +160,24 @@ function OfficeLighting() {
         shadow-bias={-0.00015}
         shadow-normalBias={0.012}
         shadow-radius={2.2}
+      />
+      <primitive object={pantrySunTarget} />
+      <spotLight
+        name="Sunlight through left pantry windows"
+        position={[leftWallFace - 5, 5.55, pantryWindowCenterZ + 0.78]}
+        target={pantrySunTarget}
+        color="#ffdb9e"
+        intensity={68}
+        distance={19}
+        decay={1.35}
+        angle={0.4}
+        penumbra={0.28}
+        castShadow
+        shadow-mapSize={[512, 512]}
+        shadow-camera-near={0.55}
+        shadow-camera-far={16}
+        shadow-bias={-0.00015}
+        shadow-normalBias={0.012}
       />
       <directionalLight position={[4.5, 3.2, 5.2]} color="#e5e9f1" intensity={1.05} />
       <pointLight position={[deskPosition[0] + 1.8, 3.05, deskPosition[2] + 2.1]} color="#ffc487" intensity={6} distance={6.1} />

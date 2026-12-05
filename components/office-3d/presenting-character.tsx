@@ -6,20 +6,21 @@ import {
 } from "three";
 import { officeSpeakers } from "../office-dialogue";
 import type { TalkPhase } from "../office-talk";
-import { chairPosition, officeDoor, whiteboardPosition } from "./room";
+import { chairPosition, meetingTablePosition, officeDoor, whiteboardPosition } from "./room";
 
 export const workstationChairYaw = Math.PI - 0.12;
 export const seatedOffset = [0.015, -0.013, 0.07] as const;
 const boardYaw = Math.PI / 2 - 0.26;
 const seat = new Vector3(...chairPosition).add(new Vector3(...seatedOffset));
 const board = new Vector3(whiteboardPosition[0] + 1.1, seat.y, whiteboardPosition[2] - 1.05);
+const meetingAisleZ = meetingTablePosition[2] + 2.66;
 const waypoints = [
   seat,
   new Vector3(seat.x - 0.88, seat.y, seat.z + 0.53),
   new Vector3(officeDoor.x, seat.y, officeDoor.z - 0.82),
   new Vector3(officeDoor.x, seat.y, officeDoor.z + 1.14),
-  new Vector3(1.35, seat.y, 0.05),
-  new Vector3(board.x, seat.y, 0.05),
+  new Vector3(1.35, seat.y, meetingAisleZ),
+  new Vector3(board.x, seat.y, meetingAisleZ),
   board,
 ];
 

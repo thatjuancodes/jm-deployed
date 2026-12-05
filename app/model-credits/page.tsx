@@ -66,6 +66,24 @@ export default function ModelCredits() {
           </a>
           <p className="mt-1 text-secondary">Creative Commons Attribution. Converted to GLB and fitted with custom screen artwork.</p>
         </li>
+        <li>
+          <a className="font-semibold text-accent underline underline-offset-4" href="https://poly.pizza/m/zWi9p5FSxD">
+            Water Cooler by J-Toastie
+          </a>
+          <p className="mt-1 text-secondary">Creative Commons Attribution. Converted from the supplied OBJ and MTL files to GLB.</p>
+        </li>
+        <li>
+          <a className="font-semibold text-accent underline underline-offset-4" href="https://poly.pizza/m/0UWI09eTftZ">
+            Refrigerator by Tiff Eidmann
+          </a>
+          <p className="mt-1 text-secondary">Creative Commons Attribution. Converted from the supplied OBJ and MTL files to GLB.</p>
+        </li>
+        <li>
+          <a className="font-semibold text-accent underline underline-offset-4" href="https://poly.pizza/m/EWVe4TaOiB">
+            Coffee Machine by J-Toastie
+          </a>
+          <p className="mt-1 text-secondary">Creative Commons Attribution. Converted from the supplied OBJ and MTL files to GLB.</p>
+        </li>
       </ul>
     </main>
   );
