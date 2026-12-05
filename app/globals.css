@@ -481,7 +481,7 @@ a:focus-visible {
   position: absolute;
   top: 0;
   left: 0;
-  translate: 0 calc(-100% - 0.4rem);
+  translate: 0 -100%;
   visibility: hidden;
   pointer-events: none;
   width: max-content;

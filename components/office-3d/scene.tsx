@@ -210,15 +210,66 @@ function placeHotspot(element: HTMLButtonElement, point: readonly [number, numbe
   }
 }
 
-function OfficeOverlayAnchors({ bubbleRef, meetingHotspotRef, deskHotspotRef, pantryHotspotRef, requestFrame }: {
+type FaceBounds = { left: number; right: number; top: number; bottom: number };
+
+function placeSpeechBubble(bubble: HTMLParagraphElement, x: number, anchorY: number, faces: FaceBounds[],
+  size: { width: number; height: number }) {
+  const width = bubble.offsetWidth;
+  const height = bubble.offsetHeight;
+  const inset = 10;
+  const rightLimit = size.width - width - inset;
+  const topLimit = height + inset;
+  const left = Math.max(inset, Math.min(x - width / 2, rightLimit));
+  const preferredBottom = Math.max(topLimit, Math.min(anchorY, size.height - inset));
+
+  // Lift in screen space so nearby faces stay clear even as the camera tilts or zooms.
+  faces.sort((a, b) => b.bottom - a.bottom);
+  const clearBottom = (column: number) => {
+    let bottom = preferredBottom;
+    for (const face of faces) {
+      if (column < face.right && column + width > face.left && bottom > face.top && bottom - height < face.bottom) {
+        bottom = face.top;
+      }
+    }
+    return bottom;
+  };
+
+  let column = left;
+  let bottom = clearBottom(column);
+  if (bottom < topLimit) {
+    // At the top edge, look for the closest clear spot beside the speaker.
+    let distance = Infinity;
+    for (const candidate of faces.flatMap((face) => [face.left - width, face.right])) {
+      if (candidate < inset || candidate > rightLimit || Math.abs(candidate - left) >= distance) continue;
+      const candidateBottom = clearBottom(candidate);
+      if (candidateBottom < topLimit) continue;
+      column = candidate;
+      bottom = candidateBottom;
+      distance = Math.abs(candidate - left);
+    }
+  }
+
+  if (bottom < topLimit || rightLimit < inset || topLimit > size.height - inset) {
+    bubble.style.visibility = "hidden";
+    return;
+  }
+
+  const tail = Math.max(10, Math.min(x - column, width - 10));
+  bubble.style.transform = `translate3d(${column}px, ${bottom}px, 0)`;
+  bubble.style.setProperty("--speech-tail-x", `${tail}px`);
+  bubble.style.visibility = "visible";
+}
+
+function OfficeOverlayAnchors({ bubbleRef, meetingHotspotRef, deskHotspotRef, pantryHotspotRef, requestFrame, phase }: {
   bubbleRef: RefObject<HTMLParagraphElement | null>;
   meetingHotspotRef: RefObject<HTMLButtonElement | null>;
   deskHotspotRef: RefObject<HTMLButtonElement | null>;
   pantryHotspotRef: RefObject<HTMLButtonElement | null>;
   requestFrame: RefObject<(() => void) | null>;
+  phase: TalkPhase;
 }) {
   const projected = useMemo(() => new Vector3(), []);
-  const target = useRef<{ speaker: OfficeSpeaker; head: Object3D } | null>(null);
+  const rig = useRef<{ phase: TalkPhase; heads: { speaker: string; actor: Object3D; head: Object3D }[] } | null>(null);
   const invalidate = useThree((state) => state.invalidate);
 
   useLayoutEffect(() => {
@@ -238,37 +289,37 @@ function OfficeOverlayAnchors({ bubbleRef, meetingHotspotRef, deskHotspotRef, pa
     if (desk) placeHotspot(desk, deskHotspot, projected, camera, size);
     if (pantry) placeHotspot(pantry, testimonialsHotspot, projected, camera, size);
 
-    if (!showBubble) {
-      target.current = null;
-      return;
+    if (!showBubble || !(camera instanceof OrthographicCamera)) return;
+
+    if (rig.current?.phase !== phase) {
+      const heads = Object.entries(officeSpeakers).flatMap(([speaker, { actor: name }]) => {
+        // The seated rig retains the mouse even while JM is away from the desk.
+        if (speaker === "jm" && phase !== "idle") return [];
+        const actor = scene.getObjectByName(name);
+        const head = actor?.getObjectByName("Head");
+        return actor && head ? [{ speaker, actor, head }] : [];
+      });
+      rig.current = { phase, heads };
     }
 
-    if (target.current?.speaker !== speaker) {
-      const head = scene.getObjectByName(officeSpeakers[speaker].actor)?.getObjectByName("Head");
-      target.current = head ? { speaker, head } : null;
-    }
-    if (!target.current) {
-      bubble.style.visibility = "hidden";
-      return;
+    const scale = size.height * camera.zoom / (camera.top - camera.bottom);
+    const faceWidth = 0.3 * scale + 8;
+    const faces: FaceBounds[] = [];
+    let anchor: { x: number; y: number } | undefined;
+    for (const character of rig.current.heads) {
+      if (!character.actor.visible) continue;
+      character.head.getWorldPosition(projected).project(camera);
+      if (Math.abs(projected.z) > 1) continue;
+      const x = (projected.x + 1) * size.width / 2;
+      const y = (1 - projected.y) * size.height / 2;
+      faces.push({ left: x - faceWidth, right: x + faceWidth, top: y - 0.58 * scale - 8, bottom: y + 0.16 * scale + 8 });
+      if (character.speaker === speaker && Math.abs(projected.x) <= 1 && Math.abs(projected.y) <= 1) {
+        anchor = { x, y: y - 0.9 * scale - 10 };
+      }
     }
 
-    target.current.head.getWorldPosition(projected);
-    projected.y += 0.62;
-    projected.project(camera);
-    if (Math.abs(projected.x) > 1 || Math.abs(projected.y) > 1 || Math.abs(projected.z) > 1) {
-      bubble.style.visibility = "hidden";
-      return;
-    }
-
-    const x = Math.round((projected.x + 1) * size.width / 2);
-    const y = Math.round((1 - projected.y) * size.height / 2);
-    const width = bubble.offsetWidth;
-    const height = bubble.offsetHeight;
-    const left = Math.max(10, Math.min(x - width / 2, size.width - width - 10));
-    const tail = Math.max(10, Math.min(x - left, width - 10));
-    bubble.style.transform = `translate3d(${left}px, ${y}px, 0)`;
-    bubble.style.setProperty("--speech-tail-x", `${tail}px`);
-    bubble.style.visibility = y >= height + 10 ? "visible" : "hidden";
+    if (anchor) placeSpeechBubble(bubble, anchor.x, anchor.y, faces, size);
+    else bubble.style.visibility = "hidden";
   });
   return null;
 }
@@ -327,9 +378,9 @@ export default function OfficeScene({
         <Room>
           <OfficeFurniture phase={phase} step={step} onStart={onStart} onArrive={onArrive} onReturn={onReturn} />
         </Room>
-        <OfficeOverlayAnchors bubbleRef={bubbleRef} meetingHotspotRef={meetingHotspotRef} deskHotspotRef={deskHotspotRef}
-          pantryHotspotRef={pantryHotspotRef} requestFrame={requestFrame} />
         <PantryVisitors enabled={ready} request={requestedPantryQuote} onSpeech={onPantrySpeech} />
+        <OfficeOverlayAnchors bubbleRef={bubbleRef} meetingHotspotRef={meetingHotspotRef} deskHotspotRef={deskHotspotRef}
+          pantryHotspotRef={pantryHotspotRef} requestFrame={requestFrame} phase={phase} />
       </Suspense>
       <RendererStatus onReady={onReady} onUnavailable={onUnavailable} />
     </Canvas>
