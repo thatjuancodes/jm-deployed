@@ -14,6 +14,13 @@ export const officeSpeakers = {
 };
 
 export type OfficeSpeaker = keyof typeof officeSpeakers;
+
+export type ConversationChoices = {
+  speaker: OfficeSpeaker;
+  label: string;
+  animate?: boolean;
+  options: { text: string; select: () => void }[];
+};
 export const pantrySpeakers = ["pantryOne", "pantryTwo", "pantryThree", "pantryFour"] as const;
 
 const dialogue = [
@@ -39,12 +46,13 @@ const dialogue = [
 
 const quietDuration = 2100;
 
-export function OfficeDialogue({ ready, welcomeLine, presentationLine, pantryLine, bubbleRef, requestFrame }: {
+export function OfficeDialogue({ ready, welcomeLine, presentationLine, pantryLine, choices, dialogueRef, requestFrame }: {
   ready: boolean;
   welcomeLine?: { speaker: "intro" | "jm"; text: string };
   presentationLine?: string;
   pantryLine?: PantryLine;
-  bubbleRef: RefObject<HTMLParagraphElement | null>;
+  choices?: ConversationChoices;
+  dialogueRef: RefObject<HTMLDivElement | null>;
   requestFrame: RefObject<(() => void) | null>;
 }) {
   const [line, setLine] = useState<(typeof dialogue)[number] | null>(null);
@@ -80,25 +88,37 @@ export function OfficeDialogue({ ready, welcomeLine, presentationLine, pantryLin
       ? { speaker: pantrySpeakers[pantryLine.visitor], text: pantryLine.text }
       : ready ? line : null);
   const credit = welcomeLine || presentationLine ? undefined : pantryLine?.testimonial;
+  const speaker = current?.speaker ?? choices?.speaker;
 
   useLayoutEffect(() => {
-    if (bubbleRef.current) bubbleRef.current.style.visibility = "hidden";
+    if (dialogueRef.current) dialogueRef.current.style.visibility = "hidden";
+  }, [speaker, dialogueRef]);
+
+  useLayoutEffect(() => {
     requestFrame.current?.();
-  }, [current?.speaker, current?.text, bubbleRef, requestFrame]);
+  }, [speaker, current?.text, choices?.label, requestFrame]);
 
   return (
-    <p ref={bubbleRef} className="office-speech" data-speaker={current?.speaker} data-testimonial={Boolean(credit)} hidden={!current}>
-      {credit ? (
-        <>
-          <q>{credit.text}</q>
-          <span className="office-speech-credit">{credit.author}<span>{credit.role}</span></span>
-        </>
-      ) : current ? (
-        <>
-          <span className="sr-only">{officeSpeakers[current.speaker].label} says </span>
-          {current.text}
-        </>
-      ) : null}
-    </p>
+    <div ref={dialogueRef} className="office-conversation" data-speaker={speaker} data-choices={Boolean(choices)} hidden={!speaker}>
+      <p className="office-speech" data-speaker={current?.speaker} data-testimonial={Boolean(credit)} hidden={!current}
+        aria-live="polite" aria-atomic="true">
+        {credit ? (
+          <>
+            <q>{credit.text}</q>
+            <span className="office-speech-credit">{credit.author}<span>{credit.role}</span></span>
+          </>
+        ) : current ? (
+          <>
+            <span className="sr-only">{officeSpeakers[current.speaker].label} says </span>
+            {current.text}
+          </>
+        ) : null}
+      </p>
+      {choices && (
+        <div className="office-conversation-options" data-animate={choices.animate} role="group" aria-label={choices.label}>
+          {choices.options.map(({ text, select }) => <button key={text} type="button" onClick={select}>{text}</button>)}
+        </div>
+      )}
+    </div>
   );
 }

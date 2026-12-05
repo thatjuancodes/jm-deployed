@@ -34,12 +34,26 @@ const route = createWalkingRoute([
 const dropAt = 0.68;
 const landAt = 1.34;
 const standAt = 2.04;
-const greetAt = 3.18;
-const walkAt = 5.55;
+const greetAt = 3.84;
+const walkAt = greetAt + 7.79;
 const walkDuration = route.getLength() / 3.25;
 const sitAt = walkAt + walkDuration;
+const introduction = [
+  { at: greetAt, end: greetAt + 1.12, text: "Hi!" },
+  { at: greetAt + 1.48, end: greetAt + 3.19, text: "I’m JM Alvarez." },
+  { at: greetAt + 3.62, end: greetAt + 5.84, text: "I’m a Lead AI FDE." },
+  { at: greetAt + 6.29, end: walkAt, text: "Come on in." },
+  { at: walkAt + 0.44, end: walkAt + 3.45, text: "I help teams build useful AI products." },
+  { at: walkAt + 3.94, end: walkAt + 7.12, text: "We start with a problem worth solving." },
+];
 const audienceYaw = 0.58;
 const brushTimes = [1.99, 2.53];
+const greetingGestures = [
+  { arm: 0, at: -0.21, end: 1.32, hand: [-0.62, 2.47, 0.36], weight: 0.92, wave: true },
+  { arm: 0, at: 1.4, end: 3.11, hand: [-0.19, 2.08, 0.37], weight: 0.73 },
+  { arm: 1, at: 3.57, end: 5.83, hand: [0.55, 2.06, 0.5], weight: 0.75 },
+  { arm: 0, at: 6.19, end: 7.75, hand: [-0.67, 2.04, 0.48], weight: 0.74 },
+] as const;
 const dustBursts = [
   { at: landAt, count: 16, x: 0, y: 0.065, z: 0 },
   { at: 2.31, count: 8, x: 0.24, y: 1.99, z: 0.29 },
@@ -64,7 +78,7 @@ function armBones(model: Object3D, side: "L" | "R") {
   const lower = model.getObjectByName(`LowerArm${side}`);
   const wrist = model.getObjectByName(`Wrist${side}`);
   return upper && lower && wrist
-    ? { upper, lower, wrist, upperPose: new Quaternion(), lowerPose: new Quaternion(), brushed: false }
+    ? { upper, lower, wrist, upperPose: new Quaternion(), lowerPose: new Quaternion(), guided: false }
     : null;
 }
 
@@ -81,16 +95,13 @@ function aimBone(bone: Object3D, child: Object3D, destination: Vector3) {
   bone.quaternion.premultiply(rotation);
 }
 
-function brushSleeve(model: Object3D, arm: NonNullable<ReturnType<typeof armBones>>, side: number, progress: number) {
-  const sweep = MathUtils.smoothstep(progress, 0.26, 0.77);
-  const blend = MathUtils.smoothstep(progress, 0, 0.26) * (1 - MathUtils.smoothstep(progress, 0.76, 1));
+function guideHand(arm: NonNullable<ReturnType<typeof armBones>>, target: Vector3, weight: number) {
   const shoulder = arm.upper.getWorldPosition(new Vector3());
   const elbow = arm.lower.getWorldPosition(new Vector3());
   const wrist = arm.wrist.getWorldPosition(new Vector3());
   const upperLength = shoulder.distanceTo(elbow);
   const lowerLength = elbow.distanceTo(wrist);
-  const lapel = model.localToWorld(new Vector3(-side * 0.15, 2.2 - sweep * 0.52, 0.31));
-  const hand = wrist.lerp(lapel, blend);
+  const hand = wrist.lerp(target, weight);
   const direction = hand.clone().sub(shoulder).normalize();
   const distance = MathUtils.clamp(shoulder.distanceTo(hand), 0.12, upperLength + lowerLength - 0.01);
   const along = (upperLength ** 2 + distance ** 2 - lowerLength ** 2) / (2 * distance);
@@ -101,9 +112,43 @@ function brushSleeve(model: Object3D, arm: NonNullable<ReturnType<typeof armBone
 
   arm.upperPose.copy(arm.upper.quaternion);
   arm.lowerPose.copy(arm.lower.quaternion);
-  arm.brushed = true;
+  arm.guided = true;
   aimBone(arm.upper, arm.lower, joint);
   aimBone(arm.lower, arm.wrist, hand);
+}
+
+function brushSleeve(model: Object3D, arm: NonNullable<ReturnType<typeof armBones>>, side: number, progress: number) {
+  const sweep = MathUtils.smoothstep(progress, 0.26, 0.77);
+  const blend = MathUtils.smoothstep(progress, 0, 0.26) * (1 - MathUtils.smoothstep(progress, 0.76, 1));
+  const lapel = model.localToWorld(new Vector3(-side * 0.15, 2.2 - sweep * 0.52, 0.31));
+  guideHand(arm, lapel, blend);
+}
+
+function headGaze(model: Object3D) {
+  const head = model.getObjectByName("Head");
+  return head && {
+    head, pose: new Quaternion(), world: new Quaternion(), parent: new Quaternion(),
+    correction: new Quaternion(), weight: new Quaternion(), forward: new Vector3(),
+    direction: new Vector3(), applied: false,
+  };
+}
+
+function lookAtVisitor(gaze: NonNullable<ReturnType<typeof headGaze>>, cameraPosition: Vector3, amount: number, nod: number) {
+  const { head, pose, world, parent, correction, weight, forward, direction } = gaze;
+  if (!head.parent) return;
+  pose.copy(head.quaternion);
+  head.getWorldPosition(direction).negate().add(cameraPosition);
+  direction.y -= nod * direction.length();
+  direction.normalize();
+  head.getWorldQuaternion(world);
+  forward.set(0, 0, 1).applyQuaternion(world);
+  correction.setFromUnitVectors(forward, direction);
+  const angle = 2 * Math.acos(MathUtils.clamp(correction.w, -1, 1));
+  const strength = angle > 0.85 ? amount * 0.85 / angle : amount;
+  weight.identity().slerp(correction, strength);
+  head.parent.getWorldQuaternion(parent).invert();
+  head.quaternion.copy(parent.multiply(weight).multiply(world));
+  gaze.applied = true;
 }
 
 export function OfficeIntro({ model, animations, chair, controls }: {
@@ -145,6 +190,7 @@ export function OfficeIntro({ model, animations, chair, controls }: {
       mixer, walk: mixer.clipAction(walk), rise: mixer.clipAction(rise), present: mixer.clipAction(present),
       active: null as AnimationAction | null,
       arms: [armBones(model, "R"), armBones(model, "L")],
+      gaze: headGaze(model),
     };
   }, [model, animations]);
 
@@ -182,11 +228,7 @@ export function OfficeIntro({ model, animations, chair, controls }: {
     const moving = t >= walkAt && t < sitAt;
     const sitting = t >= sitAt;
     const sitProgress = MathUtils.smoothstep(t, sitAt, sitAt + 0.84);
-    const line = t < greetAt ? undefined : t < walkAt
-      ? "Hi… I’m JM Alvarez, a Lead AI FDE."
-      : t < walkAt + 3.9
-        ? "Come on in. I help teams turn business problems into working AI products."
-        : "We start by picking a real problem and agreeing on how we’ll know we solved it.";
+    const line = introduction.find(({ at, end }) => t >= at && t < end)?.text;
     if (line !== intro.line) {
       intro.line = line;
       controls.onLine(line);
@@ -218,7 +260,7 @@ export function OfficeIntro({ model, animations, chair, controls }: {
       jm.position.x -= Math.sin(audienceYaw) * compression * 0.36;
       jm.position.z -= Math.cos(audienceYaw) * compression * 0.36;
       jm.rotation.y = audienceYaw;
-      if (t >= greetAt) play(playback.present, 1, 0.18);
+      if (t >= greetAt - 0.2) play(playback.present, 0.84, 0.25);
       else {
         play(playback.rise, 0, 0);
         playback.rise.time = playback.rise.getClip().duration * (0.999 - 0.69 * compression);
@@ -226,16 +268,33 @@ export function OfficeIntro({ model, animations, chair, controls }: {
     }
 
     for (const arm of playback.arms) {
-      if (!arm?.brushed) continue;
+      if (!arm?.guided) continue;
       arm.upper.quaternion.copy(arm.upperPose);
       arm.lower.quaternion.copy(arm.lowerPose);
-      arm.brushed = false;
+      arm.guided = false;
+    }
+    const gaze = playback.gaze;
+    if (gaze?.applied) {
+      gaze.head.quaternion.copy(gaze.pose);
+      gaze.applied = false;
     }
     playback.mixer.update(seconds);
     playback.arms.forEach((arm, index) => {
       const progress = (t - brushTimes[index]) / 0.62;
       if (arm && progress > 0 && progress < 1) brushSleeve(model, arm, index === 0 ? -1 : 1, progress);
     });
+    const greetingTime = t - greetAt;
+    const gesture = greetingGestures.find(({ at, end }) => greetingTime >= at && greetingTime < end);
+    if (gesture) {
+      const arm = playback.arms[gesture.arm];
+      if (arm) {
+        const progress = (greetingTime - gesture.at) / (gesture.end - gesture.at);
+        const lift = MathUtils.smoothstep(progress, 0, 0.3) * (1 - MathUtils.smoothstep(progress, 0.67, 1));
+        const reach = new Vector3(...gesture.hand);
+        if ("wave" in gesture) reach.x += 0.085 * Math.sin(progress * Math.PI * 4);
+        guideHand(arm, model.localToWorld(reach), lift * gesture.weight);
+      }
+    }
 
     const spotlightStrength = 1 - MathUtils.smoothstep(t, walkAt, walkAt + 1.1);
     if (pool.current) pool.current.opacity = spotlightStrength;
@@ -245,7 +304,7 @@ export function OfficeIntro({ model, animations, chair, controls }: {
       contact.current.position.set(jm.position.x, 0.008, jm.position.z);
       contact.current.scale.setScalar(1.05 + jm.position.y * 0.13);
     }
-    if (dust.current && t >= landAt && t < greetAt + 0.65) {
+    if (dust.current && t >= landAt && t < greetAt) {
       particles.forEach((particle, index) => {
         const age = t - particle.at;
         const life = age / particle.life;
@@ -262,7 +321,7 @@ export function OfficeIntro({ model, animations, chair, controls }: {
       });
       dust.current.instanceMatrix.needsUpdate = true;
     }
-    if (dust.current) dust.current.visible = t >= landAt && t < greetAt + 0.65;
+    if (dust.current) dust.current.visible = t >= landAt && t < greetAt;
 
     chair.position.z = 0.32 * MathUtils.smoothstep(t, sitAt - 0.55, sitAt) * (1 - sitProgress);
     const focusHeight = MathUtils.lerp(0.25, 1.91, MathUtils.smoothstep(t, dropAt, landAt));
@@ -275,6 +334,13 @@ export function OfficeIntro({ model, animations, chair, controls }: {
     camera.updateProjectionMatrix();
     camera.updateMatrixWorld();
 
+    if (gaze && t >= greetAt - 0.35 && t < walkAt) {
+      const contactStrength = MathUtils.smoothstep(t, greetAt - 0.35, greetAt + 0.14);
+      const release = 1 - MathUtils.smoothstep(t, walkAt - 0.47, walkAt);
+      const nod = 0.048 * Math.sin(Math.PI * MathUtils.smoothstep(greetingTime, 1.8, 2.62));
+      lookAtVisitor(gaze, camera.position, contactStrength * release * 0.94, nod);
+    }
+
     if (sitProgress >= 1) {
       intro.finished = true;
       controls.onComplete();
@@ -284,7 +350,7 @@ export function OfficeIntro({ model, animations, chair, controls }: {
   return (
     <group name="Office entrance sequence">
       <primitive object={target} position={[start.x, 0, start.z]} />
-      <spotLight ref={lamp} position={[start.x + 0.12, 6, start.z + 0.45]} target={target}
+      <spotLight ref={lamp} position={[start.x + 1.6, 5.55, start.z + 2.35]} target={target}
         color="#ffdfaa" intensity={83} distance={13} angle={0.43} penumbra={0.9} />
       <mesh position={[start.x, 0.002, start.z]} rotation={[-Math.PI / 2, 0, 0]} name="Opening spotlight">
         <planeGeometry args={[6.3, 6.3]} />

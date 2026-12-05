@@ -21,7 +21,7 @@ const workstationTarget = new Vector3(deskPosition[0], 1.99, deskPosition[2] - 0
 const homeTarget = new Vector3(chairPosition[0] + 0.12, 1.94, chairPosition[2] - 0.45);
 const desktopHomeTarget = new Vector3(chairPosition[0] + 0.05, 2.01, chairPosition[2] - 0.14);
 const pantryTarget = new Vector3(waterCoolerPosition[0] + 2.65, 1.63, waterCoolerPosition[2] + 2.24);
-const meetingTarget = new Vector3(whiteboardPosition[0] + 3.15, 1.9, whiteboardPosition[2] - 0.05);
+const meetingTarget = new Vector3(whiteboardPosition[0] + 1.65, 1.87, whiteboardPosition[2] - 0.74);
 const yaw = Math.atan2(cameraOffset.x, cameraOffset.z);
 const pitch = Math.atan2(cameraOffset.y, Math.hypot(cameraOffset.x, cameraOffset.z));
 const polarAngle = Math.PI / 2 - pitch;
@@ -38,12 +38,17 @@ function fitOverview(width: number, height: number, azimuth: number, elevation: 
   return Math.min(width / sceneWidth, height / sceneHeight) * 0.98;
 }
 
-function OfficeCamera({ controlsRef, focusDeskRef, focusPantryRef, focusMeetingRef, overviewRef, mobile, locked }: {
+export type OfficeCameraActions = {
+  home: () => void;
+  overview: () => void;
+  desk: () => void;
+  pantry: (toggle?: boolean) => void;
+  whiteboard: () => void;
+};
+
+function OfficeCamera({ controlsRef, cameraActions, mobile, locked }: {
   controlsRef: RefObject<OrbitControls | null>;
-  focusDeskRef: RefObject<(() => void) | null>;
-  focusPantryRef: RefObject<((toggle?: boolean) => void) | null>;
-  focusMeetingRef: RefObject<(() => void) | null>;
-  overviewRef: RefObject<(() => void) | null>;
+  cameraActions: RefObject<OfficeCameraActions | null>;
   mobile: boolean;
   locked: boolean;
 }) {
@@ -52,7 +57,7 @@ function OfficeCamera({ controlsRef, focusDeskRef, focusPantryRef, focusMeetingR
   const width = useThree((state) => state.size.width);
   const height = useThree((state) => state.size.height);
   const invalidate = useThree((state) => state.invalidate);
-  const overviewAnimation = useRef<((seconds: number) => boolean) | null>(null);
+  const cameraAnimation = useRef<((seconds: number) => boolean) | null>(null);
 
   useLayoutEffect(() => {
     const controls = new OrbitControls(camera, canvas);
@@ -117,71 +122,74 @@ function OfficeCamera({ controlsRef, focusDeskRef, focusPantryRef, focusMeetingR
     updateFraming();
     controls.addEventListener("change", updateFraming);
     controls.update();
-    const positionCamera = (target: Vector3, zoom: number) => {
-      camera.position.sub(controls.target).add(target);
+    const positionCamera = (target: Vector3, zoom: number, offset: Vector3) => {
+      camera.position.copy(target).add(offset);
       controls.target.copy(target);
       camera.zoom = zoom;
       controls.update();
       updateFraming();
     };
-    const stopOverview = () => { overviewAnimation.current = null; };
-    controls.addEventListener("start", stopOverview);
+    const cancelTransition = () => { cameraAnimation.current = null; };
+    controls.addEventListener("start", cancelTransition);
 
-    const focus = (target: Vector3, zoom: number, toggle: boolean) => {
-      stopOverview();
-      const targetZoom = Math.min(overviewZoom * zoom, controls.maxZoom);
-      if (toggle && controls.target.distanceToSquared(target) < 0.01 && Math.abs(camera.zoom / targetZoom - 1) < 0.01) {
-        controls.reset();
-        return;
-      }
-      positionCamera(target, targetZoom);
-    };
-
-    overviewRef.current = () => {
-      if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-        focus(cameraTarget, 1, false);
-        return;
-      }
+    const transitionTo = (destination: Vector3, destinationZoom: number, resetAngle = false) => {
+      cancelTransition();
       const start = controls.target.clone();
+      const startOffset = camera.position.clone().sub(start);
+      const endOffset = resetAngle ? cameraOffset : startOffset;
+      if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+        positionCamera(destination, destinationZoom, endOffset);
+        return;
+      }
       const target = start.clone();
+      const offset = startOffset.clone();
       const startZoom = camera.zoom;
       let zoom = startZoom;
       let elapsed = 0;
-      overviewAnimation.current = (seconds) => {
+      cameraAnimation.current = (seconds) => {
         if (!controls.enabled || camera.zoom !== zoom || controls.target.distanceToSquared(target) > 0.000001) return false;
         elapsed += Math.min(seconds, 0.05);
         const progress = MathUtils.smoothstep(elapsed, 0, 0.72);
-        target.lerpVectors(start, cameraTarget, progress);
-        zoom = MathUtils.lerp(startZoom, overviewZoom, progress);
-        positionCamera(target, zoom);
+        target.lerpVectors(start, destination, progress);
+        offset.lerpVectors(startOffset, endOffset, progress);
+        zoom = MathUtils.lerp(startZoom, destinationZoom, progress);
+        positionCamera(target, zoom, offset);
         return progress < 1;
       };
       invalidate();
     };
-    focusDeskRef.current = () => {
-      if (controls.enabled) focus(workstationTarget, mobile ? 4.25 : 3.85, true);
+
+    const home = () => transitionTo(controls.target0, controls.zoom0, true);
+    const focus = (target: Vector3, zoom: number, toggle: boolean) => {
+      if (!controls.enabled) return;
+      const targetZoom = Math.min(overviewZoom * zoom, controls.maxZoom);
+      if (toggle && controls.target.distanceToSquared(target) < 0.01 && Math.abs(camera.zoom / targetZoom - 1) < 0.01) {
+        home();
+      } else {
+        transitionTo(target, targetZoom);
+      }
     };
-    focusPantryRef.current = (toggle = true) => {
-      if (controls.enabled) focus(pantryTarget, mobile ? 3 : 2.38, toggle);
+    cameraActions.current = {
+      home,
+      overview: () => transitionTo(cameraTarget, overviewZoom),
+      desk: () => focus(workstationTarget, mobile ? 4.25 : 3.85, true),
+      pantry: (toggle = true) => focus(pantryTarget, mobile ? 3 : 2.38, toggle),
+      whiteboard: () => transitionTo(meetingTarget, overviewZoom * (mobile ? 2.7 : 2.48)),
     };
-    focusMeetingRef.current = () => mobile ? focus(meetingTarget, 2.7, false) : focus(cameraTarget, 1, false);
     return () => {
-      stopOverview();
-      controls.removeEventListener("start", stopOverview);
+      cancelTransition();
+      controls.removeEventListener("start", cancelTransition);
       controls.removeEventListener("change", updateFraming);
-      focusDeskRef.current = null;
-      focusPantryRef.current = null;
-      focusMeetingRef.current = null;
-      overviewRef.current = null;
+      cameraActions.current = null;
     };
-  }, [camera, controlsRef, focusDeskRef, focusMeetingRef, focusPantryRef, height, invalidate, mobile, overviewRef, width]);
+  }, [camera, cameraActions, controlsRef, height, invalidate, mobile, width]);
 
   useLayoutEffect(() => {
     if (controlsRef.current) controlsRef.current.enabled = !locked;
   }, [controlsRef, locked, mobile]);
 
   useFrame((_, delta) => {
-    if (overviewAnimation.current && !overviewAnimation.current(delta)) overviewAnimation.current = null;
+    if (cameraAnimation.current && !cameraAnimation.current(delta)) cameraAnimation.current = null;
   });
 
   return null;
@@ -279,7 +287,11 @@ function placeHotspot(element: HTMLButtonElement, point: readonly [number, numbe
 
 type FaceBounds = { left: number; right: number; top: number; bottom: number };
 
-function placeSpeechBubble(bubble: HTMLParagraphElement, x: number, anchorY: number, faces: FaceBounds[],
+function isJM(speaker: string) {
+  return speaker === "intro" || speaker === "jm" || speaker === "presenter";
+}
+
+function placeSpeechBubble(bubble: HTMLDivElement, x: number, anchorY: number, faces: FaceBounds[],
   size: { width: number; height: number }) {
   const width = bubble.offsetWidth;
   const height = bubble.offsetHeight;
@@ -323,12 +335,12 @@ function placeSpeechBubble(bubble: HTMLParagraphElement, x: number, anchorY: num
 
   const tail = Math.max(10, Math.min(x - column, width - 10));
   bubble.style.transform = `translate3d(${column}px, ${bottom}px, 0)`;
-  bubble.style.setProperty("--speech-tail-x", `${tail}px`);
+  bubble.style.setProperty("--speech-tail-offset", `${tail - width / 2}px`);
   bubble.style.visibility = "visible";
 }
 
-function OfficeOverlayAnchors({ bubbleRef, meetingHotspotRef, deskHotspotRef, pantryHotspotRef, requestFrame, phase, intro }: {
-  bubbleRef: RefObject<HTMLParagraphElement | null>;
+function OfficeOverlayAnchors({ dialogueRef, meetingHotspotRef, deskHotspotRef, pantryHotspotRef, requestFrame, phase, intro }: {
+  dialogueRef: RefObject<HTMLDivElement | null>;
   meetingHotspotRef: RefObject<HTMLButtonElement | null>;
   deskHotspotRef: RefObject<HTMLButtonElement | null>;
   pantryHotspotRef: RefObject<HTMLButtonElement | null>;
@@ -340,6 +352,7 @@ function OfficeOverlayAnchors({ bubbleRef, meetingHotspotRef, deskHotspotRef, pa
   const rig = useRef<{
     phase: TalkPhase; intro: boolean; heads: { speaker: string; actor: Object3D; head: Object3D }[];
   } | null>(null);
+  const choiceAnchor = useRef<{ speaker: string; point: Vector3 } | null>(null);
   const invalidate = useThree((state) => state.invalidate);
 
   useLayoutEffect(() => {
@@ -348,12 +361,14 @@ function OfficeOverlayAnchors({ bubbleRef, meetingHotspotRef, deskHotspotRef, pa
   }, [invalidate, requestFrame]);
 
   useFrame(({ camera, scene, size }) => {
-    const bubble = bubbleRef.current;
+    const bubble = dialogueRef.current;
     const table = meetingHotspotRef.current;
     const desk = deskHotspotRef.current;
     const pantry = pantryHotspotRef.current;
     const speaker = bubble?.dataset.speaker as OfficeSpeaker | undefined;
     const showBubble = bubble && !bubble.hidden && speaker;
+    const showChoices = showBubble && bubble.dataset.choices === "true";
+    if (!showChoices) choiceAnchor.current = null;
     if (table || desk || pantry || showBubble) camera.updateMatrixWorld();
     if (table) placeHotspot(table, meetingHotspot, projected, camera, size);
     if (desk) placeHotspot(desk, deskHotspot, projected, camera, size);
@@ -375,32 +390,49 @@ function OfficeOverlayAnchors({ bubbleRef, meetingHotspotRef, deskHotspotRef, pa
     const scale = size.height * camera.zoom / (camera.top - camera.bottom);
     const faceWidth = 0.3 * scale + 8;
     const faces: FaceBounds[] = [];
-    let anchor: { x: number; y: number } | undefined;
+    let subject: Object3D | undefined;
     for (const character of rig.current.heads) {
       if (!character.actor.visible) continue;
+      if (character.speaker === speaker) subject = character.head;
       character.head.getWorldPosition(projected).project(camera);
       if (Math.abs(projected.z) > 1) continue;
       const x = (projected.x + 1) * size.width / 2;
       const y = (1 - projected.y) * size.height / 2;
-      faces.push({ left: x - faceWidth, right: x + faceWidth, top: y - 0.58 * scale - 8, bottom: y + 0.16 * scale + 8 });
-      if (character.speaker === speaker && Math.abs(projected.x) <= 1 && Math.abs(projected.y) <= 1) {
-        anchor = { x, y: y - 0.9 * scale - 10 };
-      }
+      const crown = isJM(character.speaker) ? 0.51 * scale + 6 : 0.58 * scale + 8;
+      faces.push({ left: x - faceWidth, right: x + faceWidth, top: y - crown, bottom: y + 0.16 * scale + 8 });
     }
 
-    if (anchor) placeSpeechBubble(bubble, anchor.x, anchor.y, faces, size);
-    else bubble.style.visibility = "hidden";
+    if (!subject) {
+      bubble.style.visibility = "hidden";
+      return;
+    }
+
+    // Keep clickable choices steady while the seated or standing character gestures.
+    if (showChoices && choiceAnchor.current?.speaker !== speaker) {
+      choiceAnchor.current = { speaker, point: subject.getWorldPosition(new Vector3()) };
+    }
+    if (choiceAnchor.current) projected.copy(choiceAnchor.current.point);
+    else subject.getWorldPosition(projected);
+    projected.project(camera);
+    if (Math.abs(projected.x) > 1 || Math.abs(projected.y) > 1 || Math.abs(projected.z) > 1) {
+      bubble.style.visibility = "hidden";
+      return;
+    }
+
+    const x = (projected.x + 1) * size.width / 2;
+    const y = (1 - projected.y) * size.height / 2;
+    const lift = isJM(speaker)
+      ? (showChoices ? 0.56 : 0.51) * scale + 7
+      : 0.9 * scale + 10;
+    placeSpeechBubble(bubble, x, y - lift, faces, size);
   });
   return null;
 }
 
 export default function OfficeScene({
   controlsRef,
-  focusDeskRef,
-  focusPantryRef,
-  focusMeetingRef,
-  overviewRef,
-  bubbleRef,
+  cameraActions,
+  dialogueRef,
   meetingHotspotRef,
   deskHotspotRef,
   pantryHotspotRef,
@@ -422,11 +454,8 @@ export default function OfficeScene({
   onUnavailable,
 }: {
   controlsRef: RefObject<OrbitControls | null>;
-  focusDeskRef: RefObject<(() => void) | null>;
-  focusPantryRef: RefObject<((toggle?: boolean) => void) | null>;
-  focusMeetingRef: RefObject<(() => void) | null>;
-  overviewRef: RefObject<(() => void) | null>;
-  bubbleRef: RefObject<HTMLParagraphElement | null>;
+  cameraActions: RefObject<OfficeCameraActions | null>;
+  dialogueRef: RefObject<HTMLDivElement | null>;
   meetingHotspotRef: RefObject<HTMLButtonElement | null>;
   deskHotspotRef: RefObject<HTMLButtonElement | null>;
   pantryHotspotRef: RefObject<HTMLButtonElement | null>;
@@ -457,8 +486,7 @@ export default function OfficeScene({
       shadows="percentage"
       gl={{ alpha: true, antialias: true, powerPreference: "low-power" }}
     >
-      <OfficeCamera controlsRef={controlsRef} focusDeskRef={focusDeskRef} focusPantryRef={focusPantryRef}
-        focusMeetingRef={focusMeetingRef} overviewRef={overviewRef} mobile={mobile} locked={locked || intro} />
+      <OfficeCamera controlsRef={controlsRef} cameraActions={cameraActions} mobile={mobile} locked={locked || intro} />
       <OfficeLighting />
       <Suspense fallback={null}>
         <group ref={room} visible={!intro} name="Office interior">
@@ -468,7 +496,7 @@ export default function OfficeScene({
           </Room>
           <PantryVisitors enabled={ready && !intro} request={requestedPantryQuote} onSpeech={onPantrySpeech} />
         </group>
-        <OfficeOverlayAnchors bubbleRef={bubbleRef} meetingHotspotRef={meetingHotspotRef} deskHotspotRef={deskHotspotRef}
+        <OfficeOverlayAnchors dialogueRef={dialogueRef} meetingHotspotRef={meetingHotspotRef} deskHotspotRef={deskHotspotRef}
           pantryHotspotRef={pantryHotspotRef} requestFrame={requestFrame} phase={phase} intro={intro} />
       </Suspense>
       <RendererStatus onReady={onReady} onUnavailable={onUnavailable} />

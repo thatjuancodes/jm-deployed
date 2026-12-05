@@ -2,13 +2,14 @@
 
 import dynamic from "next/dynamic";
 import Image from "next/image";
-import { ChevronRight, LockKeyhole, LockKeyholeOpen, Maximize, MessagesSquare, UsersRound } from "lucide-react";
+import { LockKeyhole, LockKeyholeOpen, Maximize } from "lucide-react";
 import { Component, type KeyboardEvent, type ReactNode, type RefObject, useCallback, useEffect, useRef, useState } from "react";
 import type { OrbitControls } from "three/addons/controls/OrbitControls.js";
+import type { OfficeCameraActions } from "./office-3d/scene";
 import { officePoster } from "./office-content";
-import { OfficeDialogue } from "./office-dialogue";
+import { OfficeDialogue, type ConversationChoices } from "./office-dialogue";
 import { OfficeMusic } from "./office-music";
-import { OfficeTalk, type TalkPhase, talkSlides } from "./office-talk";
+import { deskSpeech, presentationSpeech, type TalkPhase, useOfficeSpeech } from "./office-talk";
 import type { PantryLine } from "./pantry-testimonials";
 
 const OfficeScene = dynamic(() => import("./office-3d/scene"), { ssr: false });
@@ -16,8 +17,6 @@ const OfficeScene = dynamic(() => import("./office-3d/scene"), { ssr: false });
 type PreviewState = "checking" | "loading" | "ready" | "unavailable";
 type WelcomePhase = "arrival" | "desk" | "choices" | "exploring";
 
-const deskIntroduction = "Here I coordinate engineers and AI agents, review their output, and decide with the team what’s ready to ship.";
-const deskIntroductionDuration = 6000;
 const zoomStep = 1 / 1.24;
 const orbitKeyStep = 2 * Math.PI / 180;
 const panKeyStep = 46;
@@ -30,7 +29,6 @@ const keyActions: Partial<Record<string, (controls: OrbitControls) => void>> = {
   "+": (controls) => controls.dollyIn(zoomStep),
   "=": (controls) => controls.dollyIn(zoomStep),
   "-": (controls) => controls.dollyOut(zoomStep),
-  Home: (controls) => controls.reset(),
 };
 
 class PreviewBoundary extends Component<{
@@ -72,16 +70,12 @@ export function OfficePreview() {
   const [welcomePhase, setWelcomePhase] = useState<WelcomePhase>("arrival");
   const [introLine, setIntroLine] = useState<string>();
   const [phase, setPhase] = useState<TalkPhase>("idle");
-  const [step, setStep] = useState(0);
   const [pantryLine, setPantryLine] = useState<PantryLine | null>(null);
   const [requestedPantryQuote, requestPantryQuote] = useState(0);
   const controls = useRef<OrbitControls | null>(null);
-  const focusDesk = useRef<(() => void) | null>(null);
-  const focusPantry = useRef<((toggle?: boolean) => void) | null>(null);
-  const focusMeeting = useRef<(() => void) | null>(null);
-  const overview = useRef<(() => void) | null>(null);
+  const cameraActions = useRef<OfficeCameraActions | null>(null);
   const viewer = useRef<HTMLDivElement>(null);
-  const speechBubble = useRef<HTMLParagraphElement | null>(null);
+  const dialogue = useRef<HTMLDivElement>(null);
   const meetingHotspot = useRef<HTMLButtonElement | null>(null);
   const deskHotspot = useRef<HTMLButtonElement | null>(null);
   const pantryHotspot = useRef<HTMLButtonElement | null>(null);
@@ -90,8 +84,12 @@ export function OfficePreview() {
   const introPlaying = welcomePhase === "arrival" && preview !== "unavailable";
   const interactive = ready && !introPlaying;
   const exploring = interactive && welcomePhase === "exploring";
+  const script = welcomePhase === "desk" ? deskSpeech : phase === "presenting" ? presentationSpeech : undefined;
+  const delivery = useOfficeSpeech(ready ? script : undefined);
+  const cue = delivery?.script[delivery.index];
+  const spokenLine = delivery?.speaking ? cue?.text : undefined;
   const welcomeLine = introPlaying && introLine ? { speaker: "intro" as const, text: introLine }
-    : welcomePhase === "desk" ? { speaker: "jm" as const, text: deskIntroduction } : undefined;
+    : welcomePhase === "desk" && spokenLine ? { speaker: "jm" as const, text: spokenLine } : undefined;
   const onReady = useCallback(() => setPreview((current) => current === "loading" ? "ready" : current), []);
   const onUnavailable = useCallback(() => setPreview("unavailable"), []);
   const finishIntro = useCallback((skip = false) => {
@@ -103,32 +101,55 @@ export function OfficePreview() {
     if (!interactive || phase !== "idle" || welcomePhase === "desk") return;
     setWelcomePhase("exploring");
     setLocked(false);
-    focusMeeting.current?.();
+    cameraActions.current?.overview();
     viewer.current?.focus({ preventScroll: true });
-    setStep(0);
     setPhase("walking");
   }, [interactive, phase, welcomePhase]);
-  const onArrive = useCallback(() => setPhase((current) => current === "walking" ? "presenting" : current), []);
+  const onArrive = useCallback(() => {
+    cameraActions.current?.whiteboard();
+    setPhase((current) => current === "walking" ? "presenting" : current);
+  }, []);
   const onReturn = useCallback(() => {
-    controls.current?.reset();
+    cameraActions.current?.home();
     setPhase((current) => current === "returning" ? "idle" : current);
   }, []);
   const onEndTalk = useCallback(() => {
     viewer.current?.focus({ preventScroll: true });
+    cameraActions.current?.overview();
     setPhase("returning");
   }, []);
 
   function showPantry(toggle = true) {
     setWelcomePhase("exploring");
-    focusPantry.current?.(toggle);
+    cameraActions.current?.pantry(toggle);
     requestPantryQuote((request) => request + 1);
     viewer.current?.focus({ preventScroll: true });
   }
 
   function exploreOffice() {
     setWelcomePhase("exploring");
-    overview.current?.();
+    cameraActions.current?.overview();
     viewer.current?.focus({ preventScroll: true });
+  }
+
+  let choices: ConversationChoices | undefined;
+  if (interactive && welcomePhase === "choices") {
+    choices = {
+      speaker: "jm",
+      label: "Choose what to explore",
+      animate: true,
+      options: [
+        { text: "How do you manage teams?", select: onStartTalk },
+        { text: "What do co-workers say about you?", select: () => showPantry(false) },
+        { text: "See everything", select: exploreOffice },
+      ],
+    };
+  } else if (phase === "presenting") {
+    choices = {
+      speaker: "presenter",
+      label: "Whiteboard conversation",
+      options: [{ text: "Back to the desk", select: onEndTalk }],
+    };
   }
 
   const openPreview = useCallback(() => {
@@ -170,21 +191,8 @@ export function OfficePreview() {
   }, [finishIntro, welcomePhase]);
 
   useEffect(() => {
-    if (!ready || welcomePhase !== "desk") return;
-    let timer: number | undefined;
-    const schedule = () => {
-      window.clearTimeout(timer);
-      if (!document.hidden) {
-        timer = window.setTimeout(() => setWelcomePhase("choices"), deskIntroductionDuration);
-      }
-    };
-    schedule();
-    document.addEventListener("visibilitychange", schedule);
-    return () => {
-      window.clearTimeout(timer);
-      document.removeEventListener("visibilitychange", schedule);
-    };
-  }, [ready, welcomePhase]);
+    if (welcomePhase === "desk" && delivery?.finished) setWelcomePhase("choices");
+  }, [delivery?.finished, welcomePhase]);
 
   useEffect(() => {
     requestFrame.current?.();
@@ -203,6 +211,11 @@ export function OfficePreview() {
     }
     if (event.target !== event.currentTarget) return;
     if (event.altKey || event.ctrlKey || event.metaKey || !controls.current?.enabled) return;
+    if (event.key === "Home") {
+      event.preventDefault();
+      cameraActions.current?.home();
+      return;
+    }
     const action = keyActions[event.key];
     if (action) {
       event.preventDefault();
@@ -234,7 +247,7 @@ export function OfficePreview() {
             if (event.target instanceof HTMLCanvasElement) event.currentTarget.focus({ preventScroll: true });
           }}
           onDoubleClick={(event) => {
-            if (event.target instanceof HTMLCanvasElement && controls.current?.enabled) controls.current.reset();
+            if (event.target instanceof HTMLCanvasElement && controls.current?.enabled) cameraActions.current?.home();
           }}
           aria-hidden={!ready}
           role="region"
@@ -244,11 +257,8 @@ export function OfficePreview() {
           <PreviewBoundary onUnavailable={onUnavailable}>
             <OfficeScene
               controlsRef={controls}
-              focusDeskRef={focusDesk}
-              focusPantryRef={focusPantry}
-              focusMeetingRef={focusMeeting}
-              overviewRef={overview}
-              bubbleRef={speechBubble}
+              cameraActions={cameraActions}
+              dialogueRef={dialogue}
               meetingHotspotRef={meetingHotspot}
               deskHotspotRef={deskHotspot}
               pantryHotspotRef={pantryHotspot}
@@ -262,7 +272,7 @@ export function OfficePreview() {
               requestedPantryQuote={requestedPantryQuote}
               onPantrySpeech={setPantryLine}
               phase={phase}
-              step={step}
+              step={cue?.topic ?? 0}
               onStart={onStartTalk}
               onArrive={onArrive}
               onReturn={onReturn}
@@ -273,19 +283,19 @@ export function OfficePreview() {
           {exploring && phase === "idle" && (
             <>
               <OfficeHotspot buttonRef={meetingHotspot} label="Collaborate and present" onClick={onStartTalk} />
-              <OfficeHotspot buttonRef={deskHotspot} label="Orchestrate agentic swarms" onClick={() => focusDesk.current?.()} />
+              <OfficeHotspot buttonRef={deskHotspot} label="Orchestrate agentic swarms" onClick={() => cameraActions.current?.desk()} />
               <OfficeHotspot buttonRef={pantryHotspot} label="Water cooler testimonials" onClick={() => showPantry()} />
             </>
           )}
           <OfficeDialogue
             ready={exploring && phase === "idle" && !pantryLine}
             welcomeLine={welcomeLine}
-            presentationLine={phase === "presenting" ? talkSlides[step].quote : undefined}
+            presentationLine={phase === "presenting" ? spokenLine : undefined}
             pantryLine={exploring && phase === "idle" ? pantryLine ?? undefined : undefined}
-            bubbleRef={speechBubble}
+            choices={choices}
+            dialogueRef={dialogue}
             requestFrame={requestFrame}
           />
-          {interactive && phase !== "idle" && <OfficeTalk phase={phase} step={step} onStep={setStep} onSkip={onArrive} onEnd={onEndTalk} />}
         </div>
       )}
       {ready && introPlaying && (
@@ -296,28 +306,9 @@ export function OfficePreview() {
           }}>Skip intro</button>
         </div>
       )}
-      {interactive && welcomePhase === "choices" && (
-        <div className="office-welcome-choices" role="group" aria-label="Choose what to explore">
-          <button type="button" onClick={onStartTalk}>
-            <UsersRound size={17} aria-hidden="true" />
-            How do you manage teams?
-            <ChevronRight size={15} aria-hidden="true" />
-          </button>
-          <button type="button" onClick={() => showPantry(false)}>
-            <MessagesSquare size={17} aria-hidden="true" />
-            What do co-workers say about you?
-            <ChevronRight size={15} aria-hidden="true" />
-          </button>
-          <button type="button" onClick={exploreOffice}>
-            <Maximize size={17} aria-hidden="true" />
-            See everything
-            <ChevronRight size={15} aria-hidden="true" />
-          </button>
-        </div>
-      )}
       {exploring && !mobile && (
         <div className="office-camera-controls" role="group" aria-label="Office camera">
-          <button type="button" disabled={locked} onClick={() => overview.current?.()}>
+          <button type="button" disabled={locked} onClick={() => cameraActions.current?.overview()}>
             <Maximize size={14} aria-hidden="true" />
             Overview
           </button>

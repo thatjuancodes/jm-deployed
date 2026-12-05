@@ -1,5 +1,4 @@
-import { ChevronLeft, ChevronRight, Pause, Play, X } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 
 export type TalkPhase = "idle" | "walking" | "presenting" | "returning";
 
@@ -7,114 +6,117 @@ export const talkSlides = [
   {
     title: "Start with one real task",
     board: ["Pick a repeatable task", "Define what done looks like"],
-    quote: "One ticket first. The swarm will cope.",
-    detail: "Pick a recurring task you already know how to check, like drafting a test plan. Give the assistant an example, a clear outcome, and a stopping point.",
+    lines: [
+      "I start with a recurring task the team already knows how to check.",
+      "Drafting a test plan is a good place to start.",
+      "I give the assistant an example, a clear outcome, and a stopping point.",
+    ],
   },
   {
     title: "Give each agent one job",
     board: ["Research → Draft → Review", "Name a human owner"],
-    quote: "Three agents. One ticket. Someone still owns it.",
-    detail: "Split research, drafting, and review into small tasks. Pass the evidence and acceptance criteria at each handoff. Give one person the final call before anything ships.",
+    lines: [
+      "I split research, drafting, and review into small tasks.",
+      "The evidence and acceptance criteria go with the work at each handoff.",
+      "One person owns the final call before anything ships.",
+    ],
   },
   {
     title: "Ask for evidence you can check",
     board: ["Check sources", "Run the tests yourself"],
-    quote: "‘All tests pass’ is my favorite unverified claim.",
-    detail: "Check key claims against original sources. Run the tests on realistic inputs and inspect the results. If you can’t explain a change, keep it out of the release until you can.",
+    lines: [
+      "We check key claims against original sources.",
+      "We run the tests on realistic inputs and inspect the results.",
+      "If we can’t explain a change, it stays out of the release until we can.",
+    ],
   },
   {
     title: "Protect the context you share",
     board: ["Use approved tools", "Redact client details"],
-    quote: "A prompt box is a very tempting place to overshare.",
-    detail: "Check your organization’s data rules before pasting client material. Use approved tools, redact sensitive details, and start with synthetic examples. Ask for approval before an agent sends or changes anything externally.",
+    lines: [
+      "We check the organization’s data rules before sharing client material.",
+      "We use approved tools, redact sensitive details, and start with synthetic examples.",
+      "An agent needs approval before it sends or changes anything externally.",
+    ],
   },
   {
     title: "Try one thing each week",
     board: ["Same task, same examples", "Compare time and errors"],
-    quote: "New model on Monday. Same test case on Friday.",
-    detail: "Pick one new capability and try it on the same examples you use today. Compare total time, including review, and count the errors that slip through. Keep what helps.",
+    lines: [
+      "Each week, we try one new capability on examples we already use.",
+      "We compare the total time, including review, and count the errors that slip through.",
+      "We keep what helps.",
+    ],
   },
   {
     title: "Make learning a team habit",
     board: ["Pair on a real example", "Share what broke"],
-    quote: "Bring one win and one spectacular failure.",
-    detail: "Pair on an actual task, then share a working example and a failure in your team’s playbook. Give people time to practice and adjust the workflow with them.",
+    lines: [
+      "I pair with people on real tasks and share the examples in our playbook.",
+      "That includes the failures.",
+      "Then we make time to practice and adjust the workflow together.",
+    ],
   },
 ] as const;
 
-export function OfficeTalk({ phase, step, onStep, onSkip, onEnd }: {
-  phase: TalkPhase;
-  step: number;
-  onStep: (step: number) => void;
-  onSkip: () => void;
-  onEnd: () => void;
-}) {
-  const [paused, setPaused] = useState(false);
-  const titleRef = useRef<HTMLHeadingElement>(null);
-  const slide = talkSlides[step];
-  const isLast = step === talkSlides.length - 1;
+export const deskSpeech = [
+  "At my desk, I break the plan into work for engineers and AI agents.",
+  "Then we review their work and decide what’s ready to ship.",
+].map((text) => ({ text, topic: 0 }));
+
+export const presentationSpeech = talkSlides.flatMap(({ lines }, topic) =>
+  lines.map((text) => ({ text, topic })),
+);
+
+type SpeechLine = { text: string; topic: number };
+type Delivery = {
+  script: readonly SpeechLine[];
+  index: number;
+  speaking: boolean;
+  finished: boolean;
+};
+
+function sentenceDuration(text: string) {
+  return Math.max(1750, text.trim().split(/\s+/).length * 335 + 450);
+}
+
+export function useOfficeSpeech(script: readonly SpeechLine[] | undefined) {
+  const [delivery, setDelivery] = useState<Delivery | null>(null);
 
   useEffect(() => {
-    if (phase === "presenting") titleRef.current?.focus({ preventScroll: true });
-  }, [phase]);
-
-  useEffect(() => {
-    if (phase !== "presenting" || paused || isLast) return;
-    let timer: number | undefined;
-    function scheduleAdvance() {
-      window.clearTimeout(timer);
-      if (!document.hidden) {
-        timer = window.setTimeout(() => onStep(step + 1), 3500 + slide.detail.length * 52);
-      }
+    if (!script?.length) {
+      setDelivery(null);
+      return;
     }
 
-    scheduleAdvance();
-    document.addEventListener("visibilitychange", scheduleAdvance);
+    let timer: number | undefined;
+    let index = 0;
+    let speaking = true;
+
+    function schedule() {
+      window.clearTimeout(timer);
+      if (document.hidden || !script || index >= script.length) return;
+      const duration = speaking ? sentenceDuration(script[index].text) : 440;
+      timer = window.setTimeout(advance, duration);
+    }
+
+    function advance() {
+      if (!script) return;
+      if (!speaking) index += 1;
+      speaking = !speaking;
+      const finished = index >= script.length;
+      setDelivery({ script, index: Math.min(index, script.length - 1), speaking: speaking && !finished, finished });
+      schedule();
+    }
+
+    setDelivery({ script, index, speaking, finished: false });
+    schedule();
+    document.addEventListener("visibilitychange", schedule);
     return () => {
       window.clearTimeout(timer);
-      document.removeEventListener("visibilitychange", scheduleAdvance);
+      document.removeEventListener("visibilitychange", schedule);
     };
-  }, [phase, paused, isLast, onStep, slide, step]);
+  }, [script]);
 
-  if (phase === "idle") return null;
-
-  if (phase !== "presenting") {
-    return (
-      <div className="office-talk-travel">
-        <p role="status">{phase === "walking" ? "JM is heading to the whiteboard" : "JM is heading back to his desk"}</p>
-        {phase === "walking" && <button type="button" onClick={onSkip}>Skip walk</button>}
-      </div>
-    );
-  }
-
-  return (
-    <section className="office-talk" aria-labelledby="office-talk-title">
-      <header className="office-talk-header">
-        <h2 id="office-talk-title" tabIndex={-1} ref={titleRef}>AI at work</h2>
-        <button className="office-talk-icon" type="button" onClick={onEnd} aria-label="End talk and return to desk">
-          <X size={18} aria-hidden="true" />
-        </button>
-      </header>
-      <div className="office-talk-slide" aria-live="polite" aria-atomic="true">
-        <span className="office-talk-count">{step + 1} / {talkSlides.length}</span>
-        <h3>{slide.title}</h3>
-        <p>{slide.detail}</p>
-      </div>
-      <footer className="office-talk-controls">
-        <button className="office-talk-icon" type="button" disabled={step === 0} onClick={() => onStep(step - 1)} aria-label="Previous topic">
-          <ChevronLeft size={18} aria-hidden="true" />
-        </button>
-        <button className="office-talk-icon" type="button" disabled={isLast} onClick={() => setPaused((current) => !current)} aria-label={paused ? "Resume automatic advance" : "Pause automatic advance"}>
-          {paused ? <Play size={16} aria-hidden="true" /> : <Pause size={16} aria-hidden="true" />}
-        </button>
-        {isLast ? (
-          <button type="button" className="office-talk-done" onClick={onEnd}>Back to desk</button>
-        ) : (
-          <button className="office-talk-icon" type="button" onClick={() => onStep(step + 1)} aria-label="Next topic">
-            <ChevronRight size={18} aria-hidden="true" />
-          </button>
-        )}
-      </footer>
-    </section>
-  );
+  return delivery?.script === script ? delivery : null;
 }
