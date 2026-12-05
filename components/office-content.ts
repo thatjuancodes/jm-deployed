@@ -7,9 +7,10 @@ export const officeImage = {
 
 export const officePoster = {
   src: "/images/fde-office-meeting-table-poster.webp",
+  mobileSrc: "/images/fde-office-mobile-poster.webp",
   width: 1440,
   height: 900,
-  alt: "A sunlit 3D office with a pantry on the left, a meeting table by the windows, JM at his computer, and an entrance at the front right",
+  alt: "A cutaway of the sunlit 3D office where JM works at a three-monitor workstation",
 };
 
 export const profile = {

@@ -2,7 +2,7 @@
 
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { type RefObject, Suspense, useEffect, useLayoutEffect, useMemo, useRef } from "react";
-import { type Camera, Object3D, OrthographicCamera, Vector3 } from "three";
+import { type Camera, MathUtils, MOUSE, Object3D, OrthographicCamera, TOUCH, Vector3 } from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { officeSpeakers, type OfficeSpeaker } from "../office-dialogue";
 import type { TalkPhase } from "../office-talk";
@@ -10,16 +10,20 @@ import type { PantryLine } from "../pantry-testimonials";
 import { OfficeFurniture } from "./office-furniture";
 import { PantryVisitors } from "./pantry-visitors";
 import {
-  deskHotspot, deskPosition, leftWallFace, meetingHotspot, pantryWindowCenterZ, Room,
-  roomDimensions, testimonialsHotspot, waterCoolerPosition,
+  chairPosition, deskHotspot, deskPosition, leftWallFace, meetingHotspot, pantryWindowCenterZ, Room,
+  roomDimensions, testimonialsHotspot, waterCoolerPosition, whiteboardPosition,
 } from "./room";
 
 const cameraPosition: [number, number, number] = [11, 8.95, 13];
-const cameraTarget: [number, number, number] = [0, 1.78, 0];
+const cameraTarget = new Vector3(0, 1.78, 0);
+const cameraOffset = new Vector3(...cameraPosition).sub(cameraTarget);
 const workstationTarget = new Vector3(deskPosition[0], 1.99, deskPosition[2] - 0.3);
+const homeTarget = new Vector3(chairPosition[0] + 0.12, 1.94, chairPosition[2] - 0.45);
+const desktopHomeTarget = new Vector3(homeTarget.x - 0.91, homeTarget.y - 0.65, homeTarget.z + 1.52);
 const pantryTarget = new Vector3(waterCoolerPosition[0] + 2.65, 1.63, waterCoolerPosition[2] + 2.24);
-const yaw = Math.atan2(cameraPosition[0], cameraPosition[2]);
-const pitch = Math.atan2(cameraPosition[1] - cameraTarget[1], Math.hypot(cameraPosition[0], cameraPosition[2]));
+const meetingTarget = new Vector3(whiteboardPosition[0] + 3.15, 1.9, whiteboardPosition[2] - 0.05);
+const yaw = Math.atan2(cameraOffset.x, cameraOffset.z);
+const pitch = Math.atan2(cameraOffset.y, Math.hypot(cameraOffset.x, cameraOffset.z));
 const polarAngle = Math.PI / 2 - pitch;
 const orbitLimit = 5 * Math.PI / 180;
 const initialZoom = 0.9;
@@ -34,10 +38,14 @@ function fitOverview(width: number, height: number, azimuth: number, elevation: 
   return Math.min(width / sceneWidth, height / sceneHeight) * 0.98;
 }
 
-function OfficeCamera({ controlsRef, focusDeskRef, focusPantryRef }: {
+function OfficeCamera({ controlsRef, focusDeskRef, focusPantryRef, focusMeetingRef, overviewRef, mobile, locked }: {
   controlsRef: RefObject<OrbitControls | null>;
   focusDeskRef: RefObject<(() => void) | null>;
   focusPantryRef: RefObject<(() => void) | null>;
+  focusMeetingRef: RefObject<(() => void) | null>;
+  overviewRef: RefObject<(() => void) | null>;
+  mobile: boolean;
+  locked: boolean;
 }) {
   const camera = useThree((state) => state.camera);
   const canvas = useThree((state) => state.gl.domElement);
@@ -47,8 +55,18 @@ function OfficeCamera({ controlsRef, focusDeskRef, focusPantryRef }: {
 
   useLayoutEffect(() => {
     const controls = new OrbitControls(camera, canvas);
-    controls.target.set(...cameraTarget);
-    controls.enablePan = false;
+    controls.target.copy(mobile ? homeTarget : desktopHomeTarget);
+    controls.enablePan = true;
+    controls.enableRotate = !mobile;
+    controls.cursor.copy(cameraTarget);
+    controls.maxTargetRadius = Math.hypot(floorWidth, floorDepth) / 2 + 0.5;
+    if (mobile) {
+      controls.mouseButtons.LEFT = MOUSE.PAN;
+      controls.touches.ONE = TOUCH.PAN;
+      controls.touches.TWO = TOUCH.DOLLY_PAN;
+    } else {
+      controls.mouseButtons.RIGHT = null;
+    }
     controls.zoomToCursor = true;
     controls.minAzimuthAngle = yaw - orbitLimit;
     controls.maxAzimuthAngle = yaw + orbitLimit;
@@ -56,6 +74,8 @@ function OfficeCamera({ controlsRef, focusDeskRef, focusPantryRef }: {
     controls.maxPolarAngle = polarAngle + orbitLimit;
     controls.rotateSpeed = 0.35;
     controls.cursorStyle = "grab";
+    camera.position.copy(controls.target).add(cameraOffset);
+    if (camera instanceof OrthographicCamera) camera.zoom = 1;
     controls.update();
     controls.saveState();
     controlsRef.current = controls;
@@ -64,17 +84,18 @@ function OfficeCamera({ controlsRef, focusDeskRef, focusPantryRef }: {
       controlsRef.current = null;
       controls.dispose();
     };
-  }, [camera, canvas, controlsRef]);
+  }, [camera, canvas, controlsRef, mobile]);
 
   useLayoutEffect(() => {
     const controls = controlsRef.current;
     if (!controls || !(camera instanceof OrthographicCamera) || width <= 0 || height <= 0) return;
     const fitZoom = fitOverview(width, height, yaw, pitch);
     const overviewZoom = fitZoom * initialZoom;
-    camera.zoom *= overviewZoom / controls.zoom0;
-    controls.zoom0 = overviewZoom;
+    const homeZoom = overviewZoom * (mobile ? 3.35 : 1.72);
     controls.minZoom = overviewZoom * 0.62;
-    controls.maxZoom = fitZoom * detailZoom;
+    controls.maxZoom = fitZoom * (mobile ? 5.6 : detailZoom);
+    camera.zoom = MathUtils.clamp(camera.zoom * homeZoom / controls.zoom0, controls.minZoom, controls.maxZoom);
+    controls.zoom0 = homeZoom;
 
     const updateFraming = () => {
       const x = camera.position.x - controls.target.x;
@@ -95,27 +116,40 @@ function OfficeCamera({ controlsRef, focusDeskRef, focusPantryRef }: {
     updateFraming();
     controls.addEventListener("change", updateFraming);
     controls.update();
-    const focus = (target: Vector3, zoom: number) => {
-      if (controls.target.distanceToSquared(target) < 0.01) {
+    const focus = (target: Vector3, zoom: number, toggle: boolean) => {
+      const targetZoom = Math.min(overviewZoom * zoom, controls.maxZoom);
+      if (toggle && controls.target.distanceToSquared(target) < 0.01 && Math.abs(camera.zoom / targetZoom - 1) < 0.01) {
         controls.reset();
         return;
       }
 
       camera.position.sub(controls.target).add(target);
       controls.target.copy(target);
-      camera.zoom = Math.min(controls.zoom0 * zoom, controls.maxZoom);
+      camera.zoom = targetZoom;
       controls.update();
       updateFraming();
     };
 
-    focusDeskRef.current = () => focus(workstationTarget, 3.2);
-    focusPantryRef.current = () => focus(pantryTarget, 2.38);
+    overviewRef.current = () => focus(cameraTarget, 1, false);
+    focusDeskRef.current = () => {
+      if (controls.enabled) focus(workstationTarget, mobile ? 4.25 : 3.2, true);
+    };
+    focusPantryRef.current = () => {
+      if (controls.enabled) focus(pantryTarget, mobile ? 3 : 2.38, true);
+    };
+    focusMeetingRef.current = () => mobile ? focus(meetingTarget, 2.7, false) : overviewRef.current?.();
     return () => {
       controls.removeEventListener("change", updateFraming);
       focusDeskRef.current = null;
       focusPantryRef.current = null;
+      focusMeetingRef.current = null;
+      overviewRef.current = null;
     };
-  }, [camera, controlsRef, focusDeskRef, focusPantryRef, height, invalidate, width]);
+  }, [camera, controlsRef, focusDeskRef, focusMeetingRef, focusPantryRef, height, invalidate, mobile, overviewRef, width]);
+
+  useLayoutEffect(() => {
+    if (controlsRef.current) controlsRef.current.enabled = !locked;
+  }, [controlsRef, locked, mobile]);
 
   return null;
 }
@@ -328,12 +362,16 @@ export default function OfficeScene({
   controlsRef,
   focusDeskRef,
   focusPantryRef,
+  focusMeetingRef,
+  overviewRef,
   bubbleRef,
   meetingHotspotRef,
   deskHotspotRef,
   pantryHotspotRef,
   requestFrame,
   ready,
+  mobile,
+  locked,
   requestedPantryQuote,
   onPantrySpeech,
   phase,
@@ -347,12 +385,16 @@ export default function OfficeScene({
   controlsRef: RefObject<OrbitControls | null>;
   focusDeskRef: RefObject<(() => void) | null>;
   focusPantryRef: RefObject<(() => void) | null>;
+  focusMeetingRef: RefObject<(() => void) | null>;
+  overviewRef: RefObject<(() => void) | null>;
   bubbleRef: RefObject<HTMLParagraphElement | null>;
   meetingHotspotRef: RefObject<HTMLButtonElement | null>;
   deskHotspotRef: RefObject<HTMLButtonElement | null>;
   pantryHotspotRef: RefObject<HTMLButtonElement | null>;
   requestFrame: RefObject<(() => void) | null>;
   ready: boolean;
+  mobile: boolean;
+  locked: boolean;
   requestedPantryQuote: number;
   onPantrySpeech: (line: PantryLine | null) => void;
   phase: TalkPhase;
@@ -372,7 +414,8 @@ export default function OfficeScene({
       shadows="percentage"
       gl={{ alpha: true, antialias: true, powerPreference: "low-power" }}
     >
-      <OfficeCamera controlsRef={controlsRef} focusDeskRef={focusDeskRef} focusPantryRef={focusPantryRef} />
+      <OfficeCamera controlsRef={controlsRef} focusDeskRef={focusDeskRef} focusPantryRef={focusPantryRef}
+        focusMeetingRef={focusMeetingRef} overviewRef={overviewRef} mobile={mobile} locked={locked} />
       <OfficeLighting />
       <Suspense fallback={null}>
         <Room>

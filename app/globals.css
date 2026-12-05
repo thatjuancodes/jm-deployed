@@ -285,97 +285,16 @@ a:focus-visible {
   background: radial-gradient(ellipse at center, #253344, var(--background) 72%);
 }
 
-.office-title {
-  position: absolute;
-  z-index: 1;
-  bottom: max(clamp(1.55rem, 5vh, 3.1rem), env(safe-area-inset-bottom));
-  left: max(clamp(1.2rem, 4.1vw, 3.7rem), env(safe-area-inset-left));
-  padding-top: 0.85rem;
-  isolation: isolate;
-  pointer-events: none;
-}
-
-.office-title::before,
-.office-title::after {
-  position: absolute;
-  top: 0;
-  height: 1px;
-  content: "";
-}
-
-.office-title::before {
-  right: 0;
-  left: 0;
-  background: linear-gradient(to right, #d6b384 1.35rem, #8baba485 1.35rem);
-}
-
-.office-title::after {
-  left: 100%;
-  width: 1.82rem;
-  rotate: -34deg;
-  transform-origin: left center;
-  background: #8baba485;
-}
-
-.office-title h1 {
-  color: #f3efe7;
-  font-size: clamp(2.35rem, min(4.72vw, 7.55vh), 4.8rem);
-  font-weight: 460;
-  line-height: 0.98;
-  letter-spacing: -0.075em;
-  white-space: nowrap;
-  text-shadow: 0 1px 4px #0a111c, 0 0 1.3rem #0a111cb8;
-}
-
-.office-title h1::before {
-  position: absolute;
-  z-index: -1;
-  inset: -1.8rem -3.2rem -1.65rem -2.35rem;
-  background: radial-gradient(ellipse closest-side, #101827d9 16%, #101827a6 56%, #10182700 100%);
-  content: "";
-}
-
-.office-title h1 span {
-  color: #e9c69a;
-  font-weight: 560;
-}
-
-.office-title p {
-  margin-top: 0.74rem;
-  color: var(--accent);
-  font-family: ui-monospace, monospace;
-  font-size: clamp(0.69rem, 0.95vw, 0.86rem);
-  font-weight: 650;
-  letter-spacing: 0.23em;
-  text-transform: uppercase;
-  text-shadow: 0 1px 5px #0a111c;
-}
-
-@media (max-width: 760px) {
-  .office-landing[data-talk-active="true"] .office-title {
-    top: max(1.25rem, env(safe-area-inset-top));
-    bottom: auto;
-  }
-}
-
-@media (max-width: 760px) and (orientation: portrait) {
-  .office-landing[data-talk-active="false"] .office-title {
-    top: max(clamp(2rem, 11svh, 5.4rem), env(safe-area-inset-top));
-    bottom: auto;
-  }
-}
-
-@media (max-height: 540px) and (orientation: landscape) {
-  .office-title {
-    top: max(1.15rem, env(safe-area-inset-top));
-    bottom: auto;
-  }
-}
-
 .office-poster {
   object-fit: contain;
   user-select: none;
   pointer-events: none;
+}
+
+@media (max-width: 760px) and (orientation: portrait) {
+  .office-poster {
+    object-fit: cover;
+  }
 }
 
 .office-artwork {
@@ -596,6 +515,7 @@ a:focus-visible {
 }
 
 .office-hotspot:focus-visible,
+.office-camera-controls button:focus-visible,
 .office-music button:focus-visible,
 .office-talk button:focus-visible,
 .office-talk-travel button:focus-visible {
@@ -610,6 +530,16 @@ a:focus-visible {
   bottom: var(--office-bottom-inset);
 }
 
+.office-camera-controls {
+  position: absolute;
+  z-index: 3;
+  bottom: var(--office-bottom-inset);
+  left: max(clamp(1rem, 3vw, 2rem), env(safe-area-inset-left));
+  display: flex;
+  gap: 0.45rem;
+}
+
+.office-camera-controls button,
 .office-music button {
   display: flex;
   align-items: center;
@@ -626,16 +556,23 @@ a:focus-visible {
   touch-action: manipulation;
 }
 
+.office-camera-controls button svg,
 .office-music button svg {
   color: var(--accent);
 }
 
+.office-camera-controls button[aria-pressed="true"],
 .office-music button[data-playing="true"] {
   border-color: #a7dfc995;
 }
 
+.office-camera-controls button:hover:enabled,
 .office-music button:hover {
   background: #23384a;
+}
+
+.office-camera-controls button:disabled {
+  opacity: 0.48;
 }
 
 .office-talk,

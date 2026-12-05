@@ -83,6 +83,8 @@ function createActor(asset: GLTF, visitor: number) {
   const mixer = new AnimationMixer(model);
   const [walk, idle, talk, sip] = asset.animations;
   const idleAction = mixer.clipAction(idle).play();
+  const sipAction = mixer.clipAction(sip).setLoop(LoopOnce, 1);
+  sipAction.clampWhenFinished = true;
   mixer.update(0);
 
   const partner = standingSpots[visitor ^ 1];
@@ -100,7 +102,7 @@ function createActor(asset: GLTF, visitor: number) {
     walk: mixer.clipAction(walk),
     idle: idleAction,
     talk: mixer.clipAction(talk),
-    sip: mixer.clipAction(sip).setLoop(LoopOnce, 1),
+    sip: sipAction,
     action: idleAction as AnimationAction,
   };
 }
@@ -210,9 +212,10 @@ export function PantryVisitors({ enabled, request, onSpeech }: {
     }
 
     const t = breakClock.elapsed;
-    const greetingProgress = MathUtils.smoothstep(t, allArrived, allArrived + 0.55) *
-      (1 - MathUtils.smoothstep(t, handoff - 0.72, handoff));
-    const line = lineAt(breakLines[breakClock.resident], t) ?? lineAt(greetings[breakClock.resident], t - allArrived);
+    const greetingProgress = MathUtils.smoothstep(t, allArrived, allArrived + 0.85) *
+      (1 - MathUtils.smoothstep(t, handoff - 0.95, handoff));
+    const greeting = lineAt(greetings[breakClock.resident], t - allArrived);
+    const line = lineAt(breakLines[breakClock.resident], t) ?? greeting;
     if (line !== breakClock.line) {
       breakClock.line = line;
       onSpeech(line ?? null);
@@ -227,12 +230,14 @@ export function PantryVisitors({ enabled, request, onSpeech }: {
       const duration = travel[visitor];
       const walkingIn = !resident && enteringTime >= 0 && enteringTime < duration;
       const walkingOut = resident && leavingTime >= 0 && leavingTime < duration;
+      const wasVisible = actor.model.visible;
       actor.model.visible = resident
         ? leavingTime < (staticPose ? 0 : duration)
         : staticPose ? t >= allArrived : enteringTime >= 0;
 
       if (!actor.model.visible) return;
       const moving = !staticPose && (walkingIn || walkingOut);
+      let facing = actor.partnerYaw;
       if (actor.cup) actor.cup.visible = !moving;
       if (moving) {
         const route = routes[visitor];
@@ -242,21 +247,32 @@ export function PantryVisitors({ enabled, request, onSpeech }: {
         route.getPoint(Math.max(0, progress - 0.02), behind);
         ahead.sub(behind).multiplyScalar(walkingOut ? -1 : 1);
         const heading = Math.atan2(ahead.x, ahead.z);
-        actor.model.rotation.y = walkingOut
-          ? turnToward(actor.partnerYaw, heading, MathUtils.smoothstep(leavingTime, 0, 0.45))
-          : turnToward(heading, actor.partnerYaw, MathUtils.smoothstep(enteringTime, duration - 0.62, duration));
+        facing = walkingOut
+          ? turnToward(actor.partnerYaw, heading, MathUtils.smoothstep(leavingTime, 0, 0.62))
+          : turnToward(heading, actor.partnerYaw, MathUtils.smoothstep(enteringTime, duration - 0.85, duration));
         play(actor, "walk", false);
       } else {
         const spot = standingSpots[visitor];
         actor.model.position.copy(spot);
-        actor.model.rotation.y = actor.partnerYaw;
         if (!staticPose && greetingProgress > 0) {
-          const other = standingSpots[(1 - pair) * 2];
+          const other = standingSpots[(1 - pair) * 2 + slot];
           const otherYaw = Math.atan2(other.x - spot.x, other.z - spot.z);
-          actor.model.rotation.y = turnToward(actor.partnerYaw, otherYaw, greetingProgress * (line?.visitor === visitor ? 0.58 : 0.33));
+          const attention = greeting?.visitor === visitor ? 0.56 : 0.34;
+          facing = turnToward(actor.partnerYaw, otherYaw, greetingProgress * attention);
         }
         const sipping = resident && sipStarts[slot].some((start) => t >= start && t < start + 2.6);
         play(actor, staticPose ? "idle" : line?.visitor === visitor ? "talk" : sipping ? "sip" : "idle", staticPose);
+      }
+
+      // Continue each turn from the last rendered pose across line and clip changes.
+      if (staticPose || !wasVisible) {
+        actor.model.rotation.y = facing;
+      } else {
+        const yaw = actor.model.rotation.y;
+        const blend = 1 - Math.exp(-seconds * (moving ? 9 : 4.6));
+        const turn = turnToward(yaw, facing, blend) - yaw;
+        const step = seconds * (moving ? 4.2 : 1.65);
+        actor.model.rotation.y = yaw + MathUtils.clamp(turn, -step, step);
       }
       if (!staticPose) actor.mixer.update(seconds);
     });

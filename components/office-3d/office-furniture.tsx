@@ -12,7 +12,7 @@ import { WorkstationMonitors } from "./monitor";
 import { pantryWorktopDepth } from "./pantry";
 import { PresentingCharacter, seatedOffset, workstationChairYaw } from "./presenting-character";
 import {
-  chairPosition, deskPosition, meetingTableExtension, meetingTablePosition, pantryCoffeePosition,
+  chairPosition, deskPosition, meetingTableExtension, meetingTablePosition, officeEntrance, pantryCoffeePosition,
   pantryRefrigeratorPosition, waterCoolerPosition, whiteboardPosition,
 } from "./room";
 import { createCanvasTexture } from "./textures";
@@ -32,6 +32,10 @@ const modelUrls = [
   "/models/water-cooler-zWi9p5FSxD.glb",
   "/models/refrigerator-0UWI09eTftZ.glb",
   "/models/coffee-machine-EWVe4TaOiB.glb",
+  "/models/lounge-couch-cZltkfbEKS8.glb",
+  "/models/modern-rug-6acMdZwnCkQ.glb",
+  "/models/fiddle-leaf-2ag6_uuqsnb.glb",
+  "/models/white-pot-plant-7ig0HcyfT93.glb",
 ];
 const deskHeight = 1.43;
 // The supplied refrigerator mesh has its door face baked in at a -133° heading.
@@ -252,6 +256,7 @@ export function OfficeFurniture({ phase, step, onStart, onArrive, onReturn }: {
   const [
     deskAsset, chairAsset, whiteboardAsset, meetingTableAsset, meetingChairAsset,
     workerAsset, womanAsset, casualAsset, laptopAsset, presenterAsset, waterCoolerAsset, refrigeratorAsset, coffeeAsset,
+    couchAsset, rugAsset, fiddleLeafAsset, whitePotAsset,
   ] = useLoader(GLTFLoader, modelUrls);
   const [desk, chair, whiteboard, worker] = useMemo(() => [
     fitModel(deskAsset.scene.clone(), [0, -Math.PI / 2, 0], deskHeight),
@@ -264,6 +269,13 @@ export function OfficeFurniture({ phase, step, onStart, onArrive, onReturn }: {
   const waterCooler = useMemo(() => fitModel(waterCoolerAsset.scene.clone(), [0, -Math.PI / 12, 0], 2.42), [waterCoolerAsset.scene]);
   const refrigerator = useMemo(() => fitModel(refrigeratorAsset.scene.clone(), [0, refrigeratorYaw, 0], 2.66, pantryWorktopDepth), [refrigeratorAsset.scene]);
   const coffeeMachine = useMemo(() => fitModel(coffeeAsset.scene.clone(), [0, 0, 0], 0.81), [coffeeAsset.scene]);
+  const [couch, rug, fiddleLeaf, pantryPlant, deskPlant] = useMemo(() => [
+    fitModel(couchAsset.scene.clone(), [0, -Math.PI / 2, 0], 1.46),
+    fitModel(rugAsset.scene.clone(), [0, 0, 0], 0.026, 2.15),
+    fitModel(fiddleLeafAsset.scene.clone(), [0, 0.3, 0], 2.45),
+    fitModel(whitePotAsset.scene.clone(), [0, 0.45, 0], 1.48),
+    fitModel(whitePotAsset.scene.clone(), [0, -0.75, 0], 1.26),
+  ], [couchAsset, rugAsset, fiddleLeafAsset, whitePotAsset]);
   useEffect(() => () => {
     meetingTable.traverse((object) => {
       if (object instanceof Mesh) object.geometry.dispose();
@@ -344,6 +356,14 @@ export function OfficeFurniture({ phase, step, onStart, onArrive, onReturn }: {
       <primitive object={waterCooler} name="Water Cooler by J-Toastie" position={waterCoolerPosition} />
       <primitive object={refrigerator} name="Refrigerator by Tiff Eidmann" position={pantryRefrigeratorPosition} />
       <primitive object={coffeeMachine} name="Coffee Machine by J-Toastie" position={pantryCoffeePosition} />
+      <primitive object={rug} name="Modern rug by Poly by Google" position={[officeEntrance.x, 0.002, officeEntrance.z - 1.28]} />
+      <group name="Entrance lounge">
+        <primitive object={couch} name="Couch by CMHT Oculus" position={[7.65, 0.002, 2.45]} />
+        <primitive object={fiddleLeaf} name="Lounge fiddle-leaf plant" position={[7.88, 0.002, 5.28]} />
+      </group>
+      <primitive object={pantryPlant} name="Water cooler white-pot plant"
+        position={[waterCoolerPosition[0] - 0.07, 0.01, waterCoolerPosition[2] + 1.18]} />
+      <primitive object={deskPlant} name="Workstation white-pot plant" position={[deskPosition[0] + 1.95, 0.002, chairPosition[2] + 1.03]} />
       {phase === "presenting" && <WhiteboardNotes step={step} />}
     </>
   );

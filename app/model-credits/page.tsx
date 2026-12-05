@@ -102,6 +102,30 @@ export default function ModelCredits() {
           </a>
           <p className="mt-1 text-secondary">Creative Commons Attribution. Converted from FBX to GLB with a different suit color, the original walk cycle, and custom speaking gestures.</p>
         </li>
+        <li>
+          <a className="font-semibold text-accent underline underline-offset-4" href="https://poly.pizza/m/cZltkfbEKS8">
+            Couch by CMHT Oculus
+          </a>
+          <p className="mt-1 text-secondary">Creative Commons Attribution. Converted to GLB using the supplied material colors.</p>
+        </li>
+        <li>
+          <a className="font-semibold text-accent underline underline-offset-4" href="https://poly.pizza/m/6acMdZwnCkQ">
+            Modern rug by Poly by Google
+          </a>
+          <p className="mt-1 text-secondary">Creative Commons Attribution. Converted to GLB.</p>
+        </li>
+        <li>
+          <a className="font-semibold text-accent underline underline-offset-4" href="https://poly.pizza/m/2ag6_uuqsnb">
+            Fiddle-leaf Plant by Poly by Google
+          </a>
+          <p className="mt-1 text-secondary">Creative Commons Attribution. Converted to GLB with a resized texture.</p>
+        </li>
+        <li>
+          <a className="font-semibold text-accent underline underline-offset-4" href="https://poly.pizza/m/7ig0HcyfT93">
+            Plant - White Pot by Jakers_H
+          </a>
+          <p className="mt-1 text-secondary">Creative Commons Attribution. Converted to GLB.</p>
+        </li>
       </ul>
     </main>
   );

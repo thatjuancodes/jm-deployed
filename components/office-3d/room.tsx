@@ -2,7 +2,7 @@ import { type ReactNode, useCallback } from "react";
 import { type CanvasTexture, DoubleSide } from "three";
 import { Box, useTexture } from "./geometry";
 import { Pantry, pantryDoorFromFront, pantryDoorWidth, pantryFixtures, TiledPantryWall } from "./pantry";
-import { paintContactShadow, paintPlaster, paintWalnutFloor, paintWindow } from "./textures";
+import { createCanvasTexture, paintContactShadow, paintPlaster, paintWalnutFloor, paintWindow } from "./textures";
 
 const originalFloor = { width: 7.1, depth: 5.85 };
 const floorScale = Math.sqrt(6);
@@ -224,11 +224,36 @@ function PartitionedOffice({ left, right, back, height, plaster }: {
   );
 }
 
+function paintEntranceNameplate() {
+  const { context, texture } = createCanvasTexture(768, 224);
+  context.fillStyle = "#182532";
+  context.fillRect(0, 0, 768, 224);
+  context.strokeStyle = "#899f9a";
+  context.lineWidth = 3;
+  context.strokeRect(12, 12, 744, 200);
+  context.textAlign = "center";
+  context.fillStyle = "#f3efe7";
+  context.font = "600 78px system-ui, sans-serif";
+  context.fillText("JM Alvarez", 384, 111);
+  context.fillStyle = "#a7dfc9";
+  context.font = "650 37px monospace";
+  context.letterSpacing = "4px";
+  context.fillText("Lead AI FDE", 384, 175);
+  return texture;
+}
+
 function OfficeEntrance() {
   const { x, z, width } = officeEntrance;
   const height = 3.24;
   const frame = "#3e4548";
+  const leftWallWidth = 1.48;
+  const leftWallX = -(width + leftWallWidth) / 2;
+  const nameplateHeight = height * 2 / 3;
+  const leftWallHeight = nameplateHeight + 0.3;
   const rightWallWidth = roomDimensions.width / 2 - x - width / 2;
+  const sideWallLength = z - officeDoor.z;
+  const sideWallX = roomDimensions.width / 2 - x - wallThickness / 2;
+  const nameplate = useTexture(paintEntranceNameplate);
   return (
     <group name="Front-right office entrance" position={[x, 0, z]}>
       <Box size={[width + 0.58, 0.21, 1.13]} position={[0, -0.104, 0.49]} color="#3a3936" radius={0.043} receiveShadow />
@@ -238,10 +263,21 @@ function OfficeEntrance() {
           color={frame} castShadow receiveShadow />
       ))}
       <Box size={[width + 0.28, 0.14, 0.24]} position={[0, height, 0]} color={frame} castShadow />
-      <Box size={[1.48, 0.65, 0.18]} position={[-width / 2 - 0.74, 0.325, 0]} color="#746d63" castShadow receiveShadow />
-      <Box size={[1.5, 0.056, 0.205]} position={[-width / 2 - 0.74, 0.65, 0]} color={frame} />
+      <Box size={[leftWallWidth, leftWallHeight, wallThickness]} position={[leftWallX, leftWallHeight / 2, 0]}
+        color="#746d63" castShadow receiveShadow />
+      <Box size={[leftWallWidth + 0.02, 0.056, 0.205]} position={[leftWallX, leftWallHeight, 0]} color={frame} />
+      <group name="JM Alvarez entrance nameplate" position={[leftWallX, nameplateHeight, wallThickness / 2 + 0.018]} scale={0.5}>
+        <Box size={[width + 0.22, 0.6, 0.071]} position={[0, 0, 0]} color="#39494d" radius={0.018} castShadow />
+        <mesh position={[0, 0, 0.037]}>
+          <planeGeometry args={[width + 0.18, 0.566]} />
+          <meshBasicMaterial map={nameplate} toneMapped={false} />
+        </mesh>
+      </group>
       <Box size={[rightWallWidth, 0.65, 0.18]} position={[width / 2 + rightWallWidth / 2, 0.325, 0]} color="#746d63" castShadow receiveShadow />
       <Box size={[rightWallWidth + 0.02, 0.056, 0.205]} position={[width / 2 + rightWallWidth / 2, 0.65, 0]} color={frame} />
+      <Box size={[wallThickness, 0.6, sideWallLength]} position={[sideWallX, 0.3, -sideWallLength / 2]}
+        color="#746d63" castShadow receiveShadow />
+      <Box size={[0.205, 0.055, sideWallLength]} position={[sideWallX, 0.6, -sideWallLength / 2]} color={frame} />
     </group>
   );
 }
