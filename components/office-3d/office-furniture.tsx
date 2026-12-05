@@ -1,14 +1,18 @@
-import { useLoader, useThree } from "@react-three/fiber";
-import { useEffect, useMemo } from "react";
-import { type AnimationClip, AnimationMixer, Box3, Group, Mesh, type Object3D, Vector3 } from "three";
+import { type ThreeEvent, useLoader, useThree } from "@react-three/fiber";
+import { useEffect, useLayoutEffect, useMemo } from "react";
+import { type AnimationAction, type AnimationClip, AnimationMixer, Box3, Group, Mesh, type Object3D, SkinnedMesh, Vector3 } from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { clone as cloneRig } from "three/addons/utils/SkeletonUtils.js";
+import { officeSpeakers } from "../office-dialogue";
+import type { TalkPhase } from "../office-talk";
 import { DeskMouse } from "./desk-mouse";
 import { Box, useTexture } from "./geometry";
 import { MeetingLaptop } from "./meeting-laptop";
 import { WorkstationMonitors } from "./monitor";
-import { chairPosition, deskPosition, leftWallFace, meetingTableExtension, meetingTablePosition } from "./room";
+import { PresentingCharacter, seatedOffset, workstationChairYaw } from "./presenting-character";
+import { chairPosition, deskPosition, meetingTableExtension, meetingTablePosition, whiteboardPosition } from "./room";
 import { createCanvasTexture } from "./textures";
+import { WhiteboardNotes } from "./whiteboard-notes";
 
 const modelUrls = [
   "/models/adjustable-desk-7Z0bva7ec1s.glb",
@@ -20,10 +24,9 @@ const modelUrls = [
   "/models/animated-woman-seated-nIItLV9nxS.glb",
   "/models/casual-character-seated-kZ3DmIoGip.glb",
   "/models/laptop-UGOWjMUC5U.glb",
+  "/models/business-man-presenting-JFrLIKqvCH.glb",
 ];
 const deskHeight = 1.43;
-const workstationChairYaw = Math.PI - 0.12;
-const whiteboardCenters = [-1.9, 1.9].map((offset) => meetingTablePosition[2] + offset);
 const meetingSeats = [
   { x: -0.86, z: -1.35, yaw: 0, attendee: "woman" },
   { x: 0.86, z: -1.35, yaw: 0 },
@@ -123,23 +126,60 @@ function Keyboard() {
   );
 }
 
-function useCharacterPlayback(characters: { model: Object3D; clip?: AnimationClip }[]) {
+function useCharacterPlayback(
+  characters: { model: Object3D; clip?: AnimationClip; listeningClip?: AnimationClip }[],
+  motion: "working" | "listening" | "paused",
+) {
   const invalidate = useThree((state) => state.invalidate);
+  const enabled = motion !== "paused";
+  const reducedMotion = useMemo(() => window.matchMedia("(prefers-reduced-motion: reduce)"), []);
+  const tracks = useMemo(() => characters.flatMap(({ model, clip, listeningClip }) => {
+    if (!clip) return [];
+    const mixer = new AnimationMixer(model);
+    return [{
+      mixer,
+      working: mixer.clipAction(clip),
+      listening: listeningClip ? mixer.clipAction(listeningClip) : null,
+      active: null as AnimationAction | null,
+    }];
+  }), [characters]);
+
+  useLayoutEffect(() => {
+    for (const track of tracks) {
+      if (!enabled) {
+        track.mixer.stopAllAction();
+        track.active = null;
+        continue;
+      }
+
+      const next = motion === "listening" && track.listening ? track.listening : track.working;
+      if (track.active === next) continue;
+      const previous = track.active;
+      next.reset().setEffectiveWeight(1).play();
+      if (previous && !reducedMotion.matches) {
+        next.crossFadeFrom(previous, 0.6, false);
+      } else {
+        previous?.stop();
+      }
+      track.active = next;
+      track.mixer.update(0);
+    }
+    invalidate();
+  }, [tracks, enabled, motion, reducedMotion, invalidate]);
 
   useEffect(() => {
-    const mixers = characters.flatMap(({ model, clip }) => {
-      if (!clip) return [];
-      const mixer = new AnimationMixer(model);
-      mixer.clipAction(clip).play();
-      return [mixer];
-    });
-    const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+    if (!enabled) return;
     let timer: number | undefined;
 
     function syncPlayback() {
       window.clearInterval(timer);
       if (reducedMotion.matches) {
-        mixers.forEach((mixer) => mixer.setTime(0));
+        for (const track of tracks) {
+          if (track.working !== track.active) track.working.stop();
+          if (track.listening !== track.active) track.listening?.stop();
+          track.active?.reset().setEffectiveWeight(1).play();
+          track.mixer.update(0);
+        }
         invalidate();
         return;
       }
@@ -149,7 +189,7 @@ function useCharacterPlayback(characters: { model: Object3D; clip?: AnimationCli
       timer = window.setInterval(() => {
         const time = performance.now();
         const delta = (time - previousTime) / 1000;
-        mixers.forEach((mixer) => mixer.update(delta));
+        tracks.forEach(({ mixer }) => mixer.update(delta));
         previousTime = time;
         invalidate();
       }, 1000 / 24);
@@ -162,23 +202,28 @@ function useCharacterPlayback(characters: { model: Object3D; clip?: AnimationCli
       window.clearInterval(timer);
       reducedMotion.removeEventListener("change", syncPlayback);
       document.removeEventListener("visibilitychange", syncPlayback);
-      mixers.forEach((mixer) => {
-        mixer.stopAllAction();
-        mixer.uncacheRoot(mixer.getRoot());
-      });
+      for (const track of tracks) {
+        track.mixer.stopAllAction();
+        track.active = null;
+      }
     };
-  }, [characters, invalidate]);
+  }, [tracks, enabled, reducedMotion, invalidate]);
 }
 
-function WorkingCharacter({ model }: { model: Object3D }) {
+function WorkingCharacter({ model, seated }: { model: Object3D; seated: boolean }) {
   const mouse = model.getObjectByName("WorkstationMouse");
   const primaryButton = mouse?.getObjectByName("MousePrimaryButton");
+  useLayoutEffect(() => {
+    model.traverse((object) => {
+      if (object instanceof SkinnedMesh) object.visible = seated;
+    });
+  }, [model, seated]);
   return (
     <>
       <primitive
         object={model}
-        name="Seated Business Man by Quaternius"
-        position={[0.015, -0.013, 0.07]}
+        name={officeSpeakers.jm.actor}
+        position={seatedOffset}
         rotation={[0, workstationChairYaw, 0]}
       />
       {mouse && primaryButton ? <DeskMouse mount={mouse} primaryButton={primaryButton} /> : null}
@@ -186,17 +231,24 @@ function WorkingCharacter({ model }: { model: Object3D }) {
   );
 }
 
-export function OfficeFurniture() {
+export function OfficeFurniture({ phase, step, onStart, onArrive, onReturn }: {
+  phase: TalkPhase;
+  step: number;
+  onStart: () => void;
+  onArrive: () => void;
+  onReturn: () => void;
+}) {
   const [
     deskAsset, chairAsset, whiteboardAsset, meetingTableAsset, meetingChairAsset,
-    workerAsset, womanAsset, casualAsset, laptopAsset,
+    workerAsset, womanAsset, casualAsset, laptopAsset, presenterAsset,
   ] = useLoader(GLTFLoader, modelUrls);
-  const [desk, chair, whiteboards, worker] = useMemo(() => [
+  const [desk, chair, whiteboard, worker] = useMemo(() => [
     fitModel(deskAsset.scene.clone(), [0, -Math.PI / 2, 0], deskHeight),
     fitModel(chairAsset.scene.clone(), [0, workstationChairYaw, 0], 1.76),
-    whiteboardCenters.map((z) => ({ z, model: whiteboardAsset.scene.clone() })),
+    whiteboardAsset.scene.clone(),
     enableModelShadows(cloneRig(workerAsset.scene)),
   ], [deskAsset, chairAsset, whiteboardAsset, workerAsset]);
+  const presenter = useMemo(() => enableModelShadows(cloneRig(presenterAsset.scene)), [presenterAsset.scene]);
   const meetingTable = useMemo(() => extendMeetingTable(meetingTableAsset.scene.clone()), [meetingTableAsset.scene]);
   useEffect(() => () => {
     meetingTable.traverse((object) => {
@@ -211,20 +263,22 @@ export function OfficeFurniture() {
     woman: {
       model: enableModelShadows(cloneRig(womanAsset.scene)),
       clip: womanAsset.animations[0],
+      listeningClip: womanAsset.animations.find((clip) => clip.name === "Listening"),
       screen: "notes",
+      actor: officeSpeakers.window.actor,
     },
     casual: {
       model: enableModelShadows(cloneRig(casualAsset.scene)),
       clip: casualAsset.animations[0],
+      listeningClip: casualAsset.animations.find((clip) => clip.name === "Listening"),
       screen: "review",
+      actor: officeSpeakers.aisle.actor,
     },
   } as const), [womanAsset, casualAsset]);
-  const characters = useMemo(() => [
-    { model: worker, clip: workerAsset.animations[0] },
-    attendees.woman,
-    attendees.casual,
-  ], [worker, workerAsset, attendees]);
-  useCharacterPlayback(characters);
+  const seatedWorker = useMemo(() => [{ model: worker, clip: workerAsset.animations[0] }], [worker, workerAsset]);
+  const seatedAttendees = useMemo(() => [attendees.woman, attendees.casual], [attendees]);
+  useCharacterPlayback(seatedWorker, phase === "idle" ? "working" : "paused");
+  useCharacterPlayback(seatedAttendees, phase === "presenting" ? "listening" : "working");
 
   return (
     <>
@@ -235,10 +289,22 @@ export function OfficeFurniture() {
       </group>
       <group position={chairPosition}>
         <primitive object={chair} name="Chair by CMHT Oculus" />
-        <WorkingCharacter model={worker} />
+        <WorkingCharacter model={worker} seated={phase === "idle"} />
       </group>
+      {phase !== "idle" && (
+        <PresentingCharacter model={presenter} animations={presenterAsset.animations}
+          chair={chair} phase={phase} onArrive={onArrive} onReturn={onReturn} />
+      )}
       <group position={meetingTablePosition}>
-        <primitive object={meetingTable} name="Table by CreativeTrio" />
+        <primitive
+          object={meetingTable}
+          name="Table by CreativeTrio"
+          onClick={phase === "idle" ? (event: ThreeEvent<MouseEvent>) => {
+            if (event.delta > 5) return;
+            event.stopPropagation();
+            onStart();
+          } : undefined}
+        />
         {meetingChairs.map((seat, index) => {
           const attendee = "attendee" in seat ? attendees[seat.attendee] : undefined;
           return (
@@ -246,7 +312,7 @@ export function OfficeFurniture() {
               <primitive object={seat.chair} name={`Meeting chair ${index + 1}`} />
               {attendee ? (
                 <>
-                  <primitive object={attendee.model} position={[0, 0, -0.08]} />
+                  <primitive object={attendee.model} name={attendee.actor} position={[0, 0, -0.08]} />
                   <MeetingLaptop source={laptopAsset.scene} screen={attendee.screen} />
                 </>
               ) : null}
@@ -254,16 +320,14 @@ export function OfficeFurniture() {
           );
         })}
       </group>
-      {whiteboards.map(({ z, model }, index) => (
-        <primitive
-          key={z}
-          object={model}
-          name={`Whiteboard ${index + 1} by Poly by Google`}
-          position={[leftWallFace + 0.005, 2.15, z]}
-          rotation={[0, Math.PI / 2, 0]}
-          scale={2.9}
-        />
-      ))}
+      <primitive
+        object={whiteboard}
+        name="Whiteboard by Poly by Google"
+        position={whiteboardPosition}
+        rotation={[0, Math.PI / 2, 0]}
+        scale={2.9}
+      />
+      {phase === "presenting" && <WhiteboardNotes step={step} />}
     </>
   );
 }

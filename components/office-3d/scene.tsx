@@ -1,14 +1,17 @@
 "use client";
 
-import { Canvas, useThree } from "@react-three/fiber";
-import { type RefObject, Suspense, useEffect, useLayoutEffect } from "react";
-import { OrthographicCamera } from "three";
+import { Canvas, useFrame, useThree } from "@react-three/fiber";
+import { type RefObject, Suspense, useEffect, useLayoutEffect, useMemo, useRef } from "react";
+import { type Camera, type Object3D, OrthographicCamera, Vector3 } from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+import { officeSpeakers, type OfficeSpeaker } from "../office-dialogue";
+import type { TalkPhase } from "../office-talk";
 import { OfficeFurniture } from "./office-furniture";
-import { deskPosition, Room, roomDimensions } from "./room";
+import { deskHotspot, deskPosition, meetingHotspot, Room, roomDimensions } from "./room";
 
 const cameraPosition: [number, number, number] = [11, 8.95, 13];
 const cameraTarget: [number, number, number] = [0, 1.78, 0];
+const workstationTarget = new Vector3(deskPosition[0], 1.99, deskPosition[2] - 0.3);
 const yaw = Math.atan2(cameraPosition[0], cameraPosition[2]);
 const pitch = Math.atan2(cameraPosition[1] - cameraTarget[1], Math.hypot(cameraPosition[0], cameraPosition[2]));
 const polarAngle = Math.PI / 2 - pitch;
@@ -25,7 +28,10 @@ function fitOverview(width: number, height: number, azimuth: number, elevation: 
   return Math.min(width / sceneWidth, height / sceneHeight) * 0.98;
 }
 
-function OfficeCamera({ controlsRef }: { controlsRef: RefObject<OrbitControls | null> }) {
+function OfficeCamera({ controlsRef, focusDeskRef }: {
+  controlsRef: RefObject<OrbitControls | null>;
+  focusDeskRef: RefObject<(() => void) | null>;
+}) {
   const camera = useThree((state) => state.camera);
   const canvas = useThree((state) => state.gl.domElement);
   const width = useThree((state) => state.size.width);
@@ -82,8 +88,23 @@ function OfficeCamera({ controlsRef }: { controlsRef: RefObject<OrbitControls | 
     updateFraming();
     controls.addEventListener("change", updateFraming);
     controls.update();
-    return () => controls.removeEventListener("change", updateFraming);
-  }, [camera, controlsRef, height, invalidate, width]);
+    focusDeskRef.current = () => {
+      if (controls.target.distanceToSquared(workstationTarget) < 0.01) {
+        controls.reset();
+        return;
+      }
+
+      camera.position.sub(controls.target).add(workstationTarget);
+      controls.target.copy(workstationTarget);
+      camera.zoom = Math.min(controls.zoom0 * 3.2, controls.maxZoom);
+      controls.update();
+      updateFraming();
+    };
+    return () => {
+      controls.removeEventListener("change", updateFraming);
+      focusDeskRef.current = null;
+    };
+  }, [camera, controlsRef, focusDeskRef, height, invalidate, width]);
 
   return null;
 }
@@ -142,12 +163,105 @@ function OfficeLighting() {
   );
 }
 
+function placeHotspot(element: HTMLButtonElement, point: readonly [number, number, number], projected: Vector3,
+  camera: Camera, size: { width: number; height: number }) {
+  projected.set(...point).project(camera);
+  const x = Math.round((projected.x + 1) * size.width / 2);
+  const y = Math.round((1 - projected.y) * size.height / 2);
+  const onScreen = x >= 24 && x <= size.width - 24 && y >= 24 && y <= size.height - 54 && Math.abs(projected.z) <= 1;
+  element.style.visibility = onScreen ? "visible" : "hidden";
+  if (onScreen) {
+    element.style.transform = `translate3d(${x}px, ${y}px, 0)`;
+    element.style.setProperty("--hotspot-x", `${x}px`);
+  }
+}
+
+function OfficeOverlayAnchors({ bubbleRef, meetingHotspotRef, deskHotspotRef, requestFrame }: {
+  bubbleRef: RefObject<HTMLParagraphElement | null>;
+  meetingHotspotRef: RefObject<HTMLButtonElement | null>;
+  deskHotspotRef: RefObject<HTMLButtonElement | null>;
+  requestFrame: RefObject<(() => void) | null>;
+}) {
+  const projected = useMemo(() => new Vector3(), []);
+  const target = useRef<{ speaker: OfficeSpeaker; head: Object3D } | null>(null);
+  const invalidate = useThree((state) => state.invalidate);
+
+  useLayoutEffect(() => {
+    requestFrame.current = invalidate;
+    return () => { requestFrame.current = null; };
+  }, [invalidate, requestFrame]);
+
+  useFrame(({ camera, scene, size }) => {
+    const bubble = bubbleRef.current;
+    const table = meetingHotspotRef.current;
+    const desk = deskHotspotRef.current;
+    const speaker = bubble?.dataset.speaker as OfficeSpeaker | undefined;
+    const showBubble = bubble && !bubble.hidden && speaker;
+    if (table || desk || showBubble) camera.updateMatrixWorld();
+    if (table) placeHotspot(table, meetingHotspot, projected, camera, size);
+    if (desk) placeHotspot(desk, deskHotspot, projected, camera, size);
+
+    if (!showBubble) {
+      target.current = null;
+      return;
+    }
+
+    if (target.current?.speaker !== speaker) {
+      const head = scene.getObjectByName(officeSpeakers[speaker].actor)?.getObjectByName("Head");
+      target.current = head ? { speaker, head } : null;
+    }
+    if (!target.current) {
+      bubble.style.visibility = "hidden";
+      return;
+    }
+
+    target.current.head.getWorldPosition(projected);
+    projected.y += 0.62;
+    projected.project(camera);
+    if (Math.abs(projected.x) > 1 || Math.abs(projected.y) > 1 || Math.abs(projected.z) > 1) {
+      bubble.style.visibility = "hidden";
+      return;
+    }
+
+    const x = Math.round((projected.x + 1) * size.width / 2);
+    const y = Math.round((1 - projected.y) * size.height / 2);
+    const width = bubble.offsetWidth;
+    const height = bubble.offsetHeight;
+    const left = Math.max(10, Math.min(x - width / 2, size.width - width - 10));
+    const tail = Math.max(10, Math.min(x - left, width - 10));
+    bubble.style.transform = `translate3d(${left}px, ${y}px, 0)`;
+    bubble.style.setProperty("--speech-tail-x", `${tail}px`);
+    bubble.style.visibility = y >= height + 10 ? "visible" : "hidden";
+  });
+  return null;
+}
+
 export default function OfficeScene({
   controlsRef,
+  focusDeskRef,
+  bubbleRef,
+  meetingHotspotRef,
+  deskHotspotRef,
+  requestFrame,
+  phase,
+  step,
+  onStart,
+  onArrive,
+  onReturn,
   onReady,
   onUnavailable,
 }: {
   controlsRef: RefObject<OrbitControls | null>;
+  focusDeskRef: RefObject<(() => void) | null>;
+  bubbleRef: RefObject<HTMLParagraphElement | null>;
+  meetingHotspotRef: RefObject<HTMLButtonElement | null>;
+  deskHotspotRef: RefObject<HTMLButtonElement | null>;
+  requestFrame: RefObject<(() => void) | null>;
+  phase: TalkPhase;
+  step: number;
+  onStart: () => void;
+  onArrive: () => void;
+  onReturn: () => void;
   onReady: () => void;
   onUnavailable: () => void;
 }) {
@@ -160,12 +274,13 @@ export default function OfficeScene({
       shadows="percentage"
       gl={{ alpha: true, antialias: true, powerPreference: "low-power" }}
     >
-      <OfficeCamera controlsRef={controlsRef} />
+      <OfficeCamera controlsRef={controlsRef} focusDeskRef={focusDeskRef} />
       <OfficeLighting />
       <Suspense fallback={null}>
         <Room>
-          <OfficeFurniture />
+          <OfficeFurniture phase={phase} step={step} onStart={onStart} onArrive={onArrive} onReturn={onReturn} />
         </Room>
+        <OfficeOverlayAnchors bubbleRef={bubbleRef} meetingHotspotRef={meetingHotspotRef} deskHotspotRef={deskHotspotRef} requestFrame={requestFrame} />
       </Suspense>
       <RendererStatus onReady={onReady} onUnavailable={onUnavailable} />
     </Canvas>

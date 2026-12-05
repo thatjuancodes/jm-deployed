@@ -2,9 +2,11 @@
 
 import dynamic from "next/dynamic";
 import Image from "next/image";
-import { Component, type KeyboardEvent, type ReactNode, useCallback, useEffect, useRef, useState } from "react";
+import { Component, type KeyboardEvent, type ReactNode, type RefObject, useCallback, useEffect, useRef, useState } from "react";
 import type { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { officePoster } from "./office-content";
+import { OfficeDialogue } from "./office-dialogue";
+import { OfficeTalk, type TalkPhase, talkSlides } from "./office-talk";
 
 const OfficeScene = dynamic(() => import("./office-3d/scene"), { ssr: false });
 
@@ -42,12 +44,46 @@ class PreviewBoundary extends Component<{
   }
 }
 
+function OfficeHotspot({ buttonRef, label, onClick }: {
+  buttonRef: RefObject<HTMLButtonElement | null>;
+  label: string;
+  onClick: () => void;
+}) {
+  return (
+    <button type="button" className="office-hotspot" ref={buttonRef} onClick={onClick} aria-label={label}>
+      <span className="office-hotspot-dot" aria-hidden="true" />
+      <span className="office-hotspot-label" aria-hidden="true">{label}</span>
+    </button>
+  );
+}
+
 export function OfficePreview() {
   const [preview, setPreview] = useState<PreviewState>("checking");
+  const [phase, setPhase] = useState<TalkPhase>("idle");
+  const [step, setStep] = useState(0);
   const controls = useRef<OrbitControls | null>(null);
+  const focusDesk = useRef<(() => void) | null>(null);
+  const viewer = useRef<HTMLDivElement>(null);
+  const speechBubble = useRef<HTMLParagraphElement | null>(null);
+  const meetingHotspot = useRef<HTMLButtonElement | null>(null);
+  const deskHotspot = useRef<HTMLButtonElement | null>(null);
+  const requestFrame = useRef<(() => void) | null>(null);
   const ready = preview === "ready";
   const onReady = useCallback(() => setPreview((current) => current === "loading" ? "ready" : current), []);
   const onUnavailable = useCallback(() => setPreview("unavailable"), []);
+  const onStartTalk = useCallback(() => {
+    if (!ready || phase !== "idle") return;
+    controls.current?.reset();
+    viewer.current?.focus({ preventScroll: true });
+    setStep(0);
+    setPhase("walking");
+  }, [ready, phase]);
+  const onArrive = useCallback(() => setPhase((current) => current === "walking" ? "presenting" : current), []);
+  const onReturn = useCallback(() => setPhase((current) => current === "returning" ? "idle" : current), []);
+  const onEndTalk = useCallback(() => {
+    viewer.current?.focus({ preventScroll: true });
+    setPhase("returning");
+  }, []);
 
   const openPreview = useCallback(() => {
     try {
@@ -68,7 +104,17 @@ export function OfficePreview() {
     openPreview();
   }, [openPreview]);
 
+  useEffect(() => {
+    requestFrame.current?.();
+  }, [ready, phase]);
+
   function handleCameraKey(event: KeyboardEvent<HTMLDivElement>) {
+    if (event.key === "Escape" && phase === "presenting") {
+      event.preventDefault();
+      onEndTalk();
+      return;
+    }
+    if (event.target !== event.currentTarget) return;
     if (event.altKey || event.ctrlKey || event.metaKey || !controls.current) return;
     const action = keyActions[event.key];
     if (action) {
@@ -89,24 +135,57 @@ export function OfficePreview() {
       {(preview === "loading" || ready) && (
         <div
           className="office-webgl"
+          ref={viewer}
           data-ready={ready}
           tabIndex={ready ? 0 : -1}
           onKeyDown={handleCameraKey}
-          onPointerDown={(event) => event.currentTarget.focus({ preventScroll: true })}
-          onDoubleClick={() => controls.current?.reset()}
+          onPointerDown={(event) => {
+            if (event.target instanceof HTMLCanvasElement) event.currentTarget.focus({ preventScroll: true });
+          }}
+          onDoubleClick={(event) => {
+            if (event.target instanceof HTMLCanvasElement) controls.current?.reset();
+          }}
           aria-hidden={!ready}
           role="region"
           aria-label="Interactive 3D office"
           aria-describedby={ready ? "office-camera-hint" : undefined}
         >
           <PreviewBoundary onUnavailable={onUnavailable}>
-            <OfficeScene controlsRef={controls} onReady={onReady} onUnavailable={onUnavailable} />
+            <OfficeScene
+              controlsRef={controls}
+              focusDeskRef={focusDesk}
+              bubbleRef={speechBubble}
+              meetingHotspotRef={meetingHotspot}
+              deskHotspotRef={deskHotspot}
+              requestFrame={requestFrame}
+              phase={phase}
+              step={step}
+              onStart={onStartTalk}
+              onArrive={onArrive}
+              onReturn={onReturn}
+              onReady={onReady}
+              onUnavailable={onUnavailable}
+            />
           </PreviewBoundary>
+          {ready && phase === "idle" && (
+            <>
+              <OfficeHotspot buttonRef={meetingHotspot} label="Collaborate and present" onClick={onStartTalk} />
+              <OfficeHotspot buttonRef={deskHotspot} label="Orchestrate agentic swarms" onClick={() => focusDesk.current?.()} />
+            </>
+          )}
+          <OfficeDialogue
+            ready={ready && phase === "idle"}
+            presentationLine={phase === "presenting" ? talkSlides[step].quote : undefined}
+            bubbleRef={speechBubble}
+            requestFrame={requestFrame}
+          />
+          {ready && phase !== "idle" && <OfficeTalk phase={phase} step={step} onStep={setStep} onSkip={onArrive} onEnd={onEndTalk} />}
         </div>
       )}
       <p className="sr-only" id="office-camera-hint">
         Drag or use the arrow keys to tilt the view slightly. Scroll over the workstation, pinch, or use plus and minus to zoom.
         Double-click or press Home to reset. The monitors show a demo workflow with research, build, and review agents.
+        Select Collaborate and present to join JM at the whiteboard. Select Orchestrate agentic swarms to zoom in on his monitors, or select it again to return to the overview.
       </p>
       <a className="sr-only focus:not-sr-only focus:absolute focus:bottom-4 focus:left-4 focus:z-10 focus:rounded focus:bg-surface focus:p-3" href="/model-credits">
         Model credits

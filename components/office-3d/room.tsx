@@ -13,14 +13,30 @@ export const roomDimensions = {
 const wallThickness = 0.18;
 export const leftWallFace = -roomDimensions.width / 2 + wallThickness / 2;
 const windowJambWidth = 0.12;
+const rearWallZ = -roomDimensions.depth / 2;
+const windowWidth = roomDimensions.width - 2 * windowJambWidth;
+const paneCount = Math.max(1, Math.round(windowWidth / 1.6));
+const partitionedOfficeBounds = {
+  left: windowWidth / 2 - 4 * (windowWidth / paneCount),
+  right: roomDimensions.width / 2 - wallThickness / 2,
+  back: rearWallZ + 0.12,
+};
+export const officeDoor = {
+  x: partitionedOfficeBounds.left + 0.94 + 1.58 / 2,
+  z: partitionedOfficeBounds.back + 5.05,
+  width: 1.58,
+};
 export const deskPosition: [number, number, number] = [
-  -roomDimensions.width / 2 + 2.03,
+  partitionedOfficeBounds.right - 2.65,
   0,
-  -roomDimensions.depth / 2 + 1.85,
+  partitionedOfficeBounds.back + 1.9,
 ];
 export const chairPosition: [number, number, number] = [deskPosition[0] - 0.27, 0, deskPosition[2] + 1.15];
-export const meetingTablePosition: [number, number, number] = [leftWallFace + 4.4, 0.001, 2.15];
+export const meetingTablePosition: [number, number, number] = [leftWallFace + 4.4, 0.001, rearWallZ + 2.85];
 export const meetingTableExtension = 3.46;
+export const whiteboardPosition = [leftWallFace + 0.005, 2.15, rearWallZ + 2.28] as const;
+export const meetingHotspot = [meetingTablePosition[0] + meetingTableExtension / 2, 1.4, meetingTablePosition[2]] as const;
+export const deskHotspot = [deskPosition[0] + 0.88, 1.47, deskPosition[2] + 0.43] as const;
 
 export function WoodenFloor({ width, depth }: { width: number; depth: number }) {
   const paintFloor = useCallback(
@@ -103,11 +119,11 @@ function PartitionedOffice({ left, right, back, height, plaster }: {
   height: number;
   plaster: CanvasTexture;
 }) {
-  const front = back + 5.05;
+  const front = officeDoor.z;
   const depth = front - back;
   const centerZ = (front + back) / 2;
-  const doorLeft = left + 0.94;
-  const doorRight = doorLeft + 1.58;
+  const doorLeft = officeDoor.x - officeDoor.width / 2;
+  const doorRight = officeDoor.x + officeDoor.width / 2;
   const doorTop = 3.19;
   const sillHeight = 0.43;
   const headerBottom = height - 0.18;
@@ -181,15 +197,14 @@ function PartitionedOffice({ left, right, back, height, plaster }: {
   );
 }
 
-export function Walls({ width, depth, height }: typeof roomDimensions) {
+export function Walls() {
+  const { width, depth, height } = roomDimensions;
   const plaster = useTexture(paintPlaster);
   const wall = "#625f59";
   const caps = "#302e2f";
   const skirting = "#393630";
   const sideX = -width / 2;
-  const rearZ = -depth / 2;
-  const windowWidth = width - 2 * windowJambWidth;
-  const paneCount = Math.max(1, Math.round(windowWidth / 1.6));
+  const rearZ = rearWallZ;
   const windowHeight = height - 0.65;
   const windowBottom = 0.37;
   const windowTop = windowBottom + windowHeight;
@@ -220,13 +235,7 @@ export function Walls({ width, depth, height }: typeof roomDimensions) {
       <group position={[0, windowBottom + windowHeight / 2, rearZ + 0.078]}>
         <Window width={windowWidth} height={windowHeight} paneCount={paneCount} />
       </group>
-      <PartitionedOffice
-        left={windowWidth / 2 - 4 * (windowWidth / paneCount)}
-        right={width / 2 - wallThickness / 2}
-        back={rearZ + 0.12}
-        height={height}
-        plaster={plaster}
-      />
+      <PartitionedOffice {...partitionedOfficeBounds} height={height} plaster={plaster} />
     </group>
   );
 }
@@ -241,7 +250,7 @@ export function Room({ children }: { children: ReactNode }) {
         <meshBasicMaterial map={contactShadow} transparent opacity={0.86} depthWrite={false} />
       </mesh>
       <WoodenFloor width={roomDimensions.width} depth={roomDimensions.depth} />
-      <Walls {...roomDimensions} />
+      <Walls />
       {[
         { x: deskPosition[0], z: deskPosition[2], width: 4.1, depth: 3.1, opacity: 0.64 },
         { x: chairPosition[0], z: chairPosition[2], width: 2.28, depth: 2.04, opacity: 0.86 },

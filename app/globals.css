@@ -410,6 +410,236 @@ a:focus-visible {
   display: block;
 }
 
+.office-speech {
+  position: absolute;
+  top: 0;
+  left: 0;
+  translate: 0 calc(-100% - 0.4rem);
+  visibility: hidden;
+  pointer-events: none;
+  width: max-content;
+  max-width: min(15rem, 53vw);
+  text-wrap: balance;
+  text-align: center;
+  padding: 0.4rem 0.72rem;
+  border: 1px solid #e8c99e;
+  border-radius: 0.95rem;
+  background: #fff3df;
+  color: #382a20;
+  box-shadow: 0 2px 8px #19140d40;
+  font-size: clamp(0.75rem, 0.96vw, 0.875rem);
+  font-weight: 650;
+  line-height: 1.28;
+}
+
+.office-speech::after {
+  position: absolute;
+  bottom: -0.27rem;
+  left: calc(var(--speech-tail-x, 50%) - 0.25rem);
+  width: 0.5rem;
+  height: 0.5rem;
+  rotate: 45deg;
+  border-right: 1px solid #e8c99e;
+  border-bottom: 1px solid #e8c99e;
+  background: inherit;
+  content: "";
+}
+
+.office-hotspot {
+  position: absolute;
+  top: 0;
+  left: 0;
+  translate: -50% -50%;
+  display: grid;
+  place-items: center;
+  width: 3rem;
+  height: 3rem;
+  visibility: hidden;
+  border-radius: 50%;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.office-hotspot-dot {
+  position: relative;
+  width: 1.05rem;
+  height: 1.05rem;
+  border: 2px solid #f1fff8;
+  border-radius: 50%;
+  background: #99dec2;
+  box-shadow: 0 0 0 4px #172a26b3, 0 2px 9px #0e171c;
+}
+
+.office-hotspot-dot::after {
+  position: absolute;
+  inset: -0.5rem;
+  border: 2px solid var(--accent);
+  border-radius: inherit;
+  animation: hotspot-pulse 2.2s ease-out infinite;
+  content: "";
+}
+
+@keyframes hotspot-pulse {
+  from { opacity: 0.9; scale: 0.82; }
+  to { opacity: 0; scale: 1.6; }
+}
+
+.office-hotspot-label {
+  position: absolute;
+  top: calc(50% + 1.15rem);
+  left: 50%;
+  translate: clamp(calc(0.5rem - var(--hotspot-x)), -50%, calc(100vw - var(--hotspot-x) - 100% - 0.5rem)) 0;
+  visibility: hidden;
+  pointer-events: none;
+  padding: 0.3rem 0.6rem;
+  border: 1px solid #52796c;
+  border-radius: 999px;
+  background: #15241f;
+  color: #e6f8ee;
+  font-size: 0.75rem;
+  font-weight: 650;
+  white-space: nowrap;
+}
+
+@media (hover: hover) {
+  .office-hotspot:hover .office-hotspot-label {
+    visibility: inherit;
+  }
+}
+
+.office-hotspot:focus-visible,
+.office-talk button:focus-visible,
+.office-talk-travel button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+
+.office-talk,
+.office-talk-travel {
+  position: absolute;
+  z-index: 2;
+  right: max(clamp(1rem, 3vw, 2rem), env(safe-area-inset-right));
+  border: 1px solid #8194a650;
+  background: #172333;
+  color: var(--text);
+  box-shadow: 0 10px 40px #0c111b58;
+}
+
+.office-talk-travel {
+  top: max(clamp(1rem, 3vw, 2rem), env(safe-area-inset-top));
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  padding: 0.35rem 0.5rem 0.35rem 0.85rem;
+  border-radius: 0.8rem;
+  font-size: 0.8rem;
+}
+
+.office-talk-travel button,
+.office-talk-done {
+  padding: 0.5rem 0.65rem;
+  border-radius: 0.45rem;
+  background: #a7dfc9;
+  color: #162a24;
+  font-size: 0.77rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.office-talk-travel button:hover,
+.office-talk-done:hover {
+  background: #c5f3df;
+}
+
+.office-talk {
+  bottom: max(clamp(1rem, 3vw, 2rem), env(safe-area-inset-bottom));
+  width: min(22rem, calc(100vw - 2rem));
+  max-height: calc(100dvh - 2rem);
+  overflow: auto;
+  padding: 0.85rem 1rem 0.85rem;
+  border-radius: 1rem;
+}
+
+.office-talk-header,
+.office-talk-controls {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.4rem;
+}
+
+.office-talk-header h2 {
+  color: var(--accent);
+  font-size: 0.9rem;
+  font-weight: 700;
+}
+
+.office-talk-header h2:focus {
+  outline: none;
+}
+
+.office-talk-slide {
+  padding: 0.4rem 0 0.8rem;
+}
+
+.office-talk-count {
+  color: #b6c3d4;
+  font-size: 0.72rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.office-talk-slide h3 {
+  margin: 0.15rem 0 0.35rem;
+  color: #f1f5f9;
+  font-size: 1.15rem;
+  font-weight: 700;
+  line-height: 1.22;
+  letter-spacing: -0.03em;
+}
+
+.office-talk-slide p {
+  color: #d3deec;
+  font-size: 0.88rem;
+  line-height: 1.48;
+}
+
+.office-talk-controls {
+  justify-content: end;
+}
+
+.office-talk-icon {
+  display: grid;
+  place-items: center;
+  width: 2.5rem;
+  height: 2.5rem;
+  border-radius: 0.5rem;
+  background: #25364b;
+  color: #f1f5f9;
+}
+
+.office-talk-icon:disabled {
+  opacity: 0.4;
+}
+
+.office-talk-icon:hover:enabled {
+  background: #354a61;
+}
+
+@media (max-width: 679px) {
+  .office-talk-travel {
+    top: auto;
+    bottom: max(1rem, env(safe-area-inset-bottom));
+    left: max(1rem, env(safe-area-inset-left));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .office-hotspot-dot::after {
+    animation: none;
+    opacity: 0.55;
+  }
+}
+
 .directory {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
