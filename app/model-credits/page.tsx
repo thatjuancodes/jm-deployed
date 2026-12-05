@@ -52,13 +52,13 @@ export default function ModelCredits() {
           <a className="font-semibold text-accent underline underline-offset-4" href="https://poly.pizza/m/nIItLV9nxS">
             Animated Woman by Quaternius
           </a>
-          <p className="mt-1 text-secondary">Public Domain (CC0). The seated version has custom laptop animations. The pantry visitor has a different outfit color, the original walk cycle, and custom speaking gestures.</p>
+          <p className="mt-1 text-secondary">Public Domain (CC0). The supplied model uses custom laptop work and listening animations.</p>
         </li>
         <li>
           <a className="font-semibold text-accent underline underline-offset-4" href="https://poly.pizza/m/kZ3DmIoGip">
             Casual Character by Quaternius
           </a>
-          <p className="mt-1 text-secondary">Public Domain (CC0). The supplied model uses custom laptop work and listening animations.</p>
+          <p className="mt-1 text-secondary">Public Domain (CC0). The seated version has custom laptop and listening animations. The pantry version has a different shirt color, the original walk cycle, and custom speaking and drinking animations.</p>
         </li>
         <li>
           <a className="font-semibold text-accent underline underline-offset-4" href="https://poly.pizza/m/UGOWjMUC5U">

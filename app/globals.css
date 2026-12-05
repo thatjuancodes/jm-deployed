@@ -284,68 +284,88 @@ a:focus-visible {
 .office-title {
   position: absolute;
   z-index: 1;
-  top: max(clamp(1rem, 3.2vw, 2.75rem), env(safe-area-inset-top));
-  left: max(clamp(1rem, 3.6vw, 3.5rem), env(safe-area-inset-left));
-  padding: clamp(0.65rem, 1.2vw, 0.96rem) clamp(1.02rem, 1.95vw, 1.68rem);
-  border: 1px solid #81958c;
-  border-radius: 0.36rem;
-  background: linear-gradient(115deg, #32484b 0%, #25373e 39%, #182631 100%);
-  box-shadow: inset 0 0 0 3px #14212c, 0 0.27rem 0 #101a23, 0 0.5rem 1.7rem #080c18a6;
+  bottom: max(clamp(1.55rem, 5vh, 3.1rem), env(safe-area-inset-bottom));
+  left: max(clamp(1.2rem, 4.1vw, 3.7rem), env(safe-area-inset-left));
+  padding-top: 0.85rem;
+  isolation: isolate;
   pointer-events: none;
 }
 
 .office-title::before,
 .office-title::after {
   position: absolute;
-  width: 0.29rem;
-  height: 0.29rem;
-  border-radius: 50%;
-  background: radial-gradient(circle at 34% 30%, #e8d5a5, #9d8259 52%, #413b33 85%);
+  top: 0;
+  height: 1px;
   content: "";
 }
 
 .office-title::before {
-  top: 0.43rem;
-  left: 0.43rem;
+  right: 0;
+  left: 0;
+  background: linear-gradient(to right, #d6b384 1.35rem, #8baba485 1.35rem);
 }
 
 .office-title::after {
-  bottom: 0.43rem;
-  right: 0.43rem;
+  left: 100%;
+  width: 1.82rem;
+  rotate: -34deg;
+  transform-origin: left center;
+  background: #8baba485;
 }
 
 .office-title h1 {
-  color: #faf0dc;
-  font-family: Georgia, "Times New Roman", serif;
-  font-size: clamp(1.88rem, 3.25vw, 3.2rem);
-  font-weight: 400;
-  line-height: 1.03;
-  letter-spacing: -0.055em;
-  text-shadow: 0 1px 0 #121b22;
+  color: #f3efe7;
+  font-size: clamp(2.35rem, min(4.72vw, 7.55vh), 4.8rem);
+  font-weight: 460;
+  line-height: 0.98;
+  letter-spacing: -0.075em;
+  white-space: nowrap;
+  text-shadow: 0 1px 4px #0a111c, 0 0 1.3rem #0a111cb8;
+}
+
+.office-title h1::before {
+  position: absolute;
+  z-index: -1;
+  inset: -1.8rem -3.2rem -1.65rem -2.35rem;
+  background: radial-gradient(ellipse closest-side, #101827d9 16%, #101827a6 56%, #10182700 100%);
+  content: "";
 }
 
 .office-title h1 span {
-  color: #e8c895;
+  color: #e9c69a;
+  font-weight: 560;
 }
 
 .office-title p {
-  display: flex;
-  align-items: center;
-  gap: 0.48rem;
-  margin-top: 0.64rem;
-  color: #c9eadc;
+  margin-top: 0.74rem;
+  color: var(--accent);
   font-family: ui-monospace, monospace;
-  font-size: clamp(0.65rem, 0.9vw, 0.78rem);
+  font-size: clamp(0.69rem, 0.95vw, 0.86rem);
   font-weight: 650;
-  letter-spacing: 0.16em;
+  letter-spacing: 0.23em;
   text-transform: uppercase;
+  text-shadow: 0 1px 5px #0a111c;
 }
 
-.office-title p::before {
-  width: 1.2rem;
-  height: 1px;
-  background: #d3b786;
-  content: "";
+@media (max-width: 760px) {
+  .office-landing[data-talk-active="true"] .office-title {
+    top: max(1.25rem, env(safe-area-inset-top));
+    bottom: auto;
+  }
+}
+
+@media (max-width: 760px) and (orientation: portrait) {
+  .office-landing[data-talk-active="false"] .office-title {
+    top: max(clamp(2rem, 11svh, 5.4rem), env(safe-area-inset-top));
+    bottom: auto;
+  }
+}
+
+@media (max-height: 540px) and (orientation: landscape) {
+  .office-title {
+    top: max(1.15rem, env(safe-area-inset-top));
+    bottom: auto;
+  }
 }
 
 .office-poster {

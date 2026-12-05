@@ -129,7 +129,7 @@ export function OfficePreview() {
   }
 
   return (
-    <main className="office-landing">
+    <main className="office-landing" data-talk-active={phase !== "idle"}>
       <header className="office-title">
         <h1><span>JM</span> Alvarez</h1>
         <p>Lead AI FDE</p>

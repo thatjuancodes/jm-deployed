@@ -11,7 +11,7 @@ import { createWalkingRoute, turnToward } from "./walking-route";
 const visitorModels = [
   "/models/pantry-visitor-mQnGoME1ez.glb",
   "/models/pantry-visitor-qJ2gsTUBHL.glb",
-  "/models/pantry-visitor-nIItLV9nxS.glb",
+  "/models/pantry-visitor-kZ3DmIoGip.glb",
   "/models/pantry-visitor-sOUciDsoVV.glb",
 ];
 const strideSpeed = 1.95;
