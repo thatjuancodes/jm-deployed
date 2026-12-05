@@ -249,7 +249,6 @@ function OfficeEntrance() {
   const leftWallWidth = 1.48;
   const leftWallX = -(width + leftWallWidth) / 2;
   const nameplateHeight = height * 2 / 3;
-  const leftWallHeight = nameplateHeight + 0.3;
   const rightWallWidth = roomDimensions.width / 2 - x - width / 2;
   const sideWallLength = z - officeDoor.z;
   const sideWallX = roomDimensions.width / 2 - x - wallThickness / 2;
@@ -263,11 +262,11 @@ function OfficeEntrance() {
           color={frame} castShadow receiveShadow />
       ))}
       <Box size={[width + 0.28, 0.14, 0.24]} position={[0, height, 0]} color={frame} castShadow />
-      <Box size={[leftWallWidth, leftWallHeight, wallThickness]} position={[leftWallX, leftWallHeight / 2, 0]}
+      <Box size={[leftWallWidth, 0.65, wallThickness]} position={[leftWallX, 0.325, 0]}
         color="#746d63" castShadow receiveShadow />
-      <Box size={[leftWallWidth + 0.02, 0.056, 0.205]} position={[leftWallX, leftWallHeight, 0]} color={frame} />
+      <Box size={[leftWallWidth + 0.02, 0.056, 0.205]} position={[leftWallX, 0.65, 0]} color={frame} />
       <group name="JM Alvarez entrance nameplate" position={[leftWallX, nameplateHeight, wallThickness / 2 + 0.018]} scale={0.5}>
-        <Box size={[width + 0.22, 0.6, 0.071]} position={[0, 0, 0]} color="#39494d" radius={0.018} castShadow />
+        <Box size={[width + 0.22, 0.6, 0.071]} position={[0, 0, 0]} color="#39494d" radius={0.018} />
         <mesh position={[0, 0, 0.037]}>
           <planeGeometry args={[width + 0.18, 0.566]} />
           <meshBasicMaterial map={nameplate} toneMapped={false} />

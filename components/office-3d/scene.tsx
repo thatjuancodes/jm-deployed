@@ -2,7 +2,7 @@
 
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { type RefObject, Suspense, useEffect, useLayoutEffect, useMemo, useRef } from "react";
-import { type Camera, MathUtils, MOUSE, Object3D, OrthographicCamera, TOUCH, Vector3 } from "three";
+import { type Camera, type Group, MathUtils, MOUSE, Object3D, OrthographicCamera, TOUCH, Vector3 } from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { officeSpeakers, type OfficeSpeaker } from "../office-dialogue";
 import type { TalkPhase } from "../office-talk";
@@ -19,7 +19,7 @@ const cameraTarget = new Vector3(0, 1.78, 0);
 const cameraOffset = new Vector3(...cameraPosition).sub(cameraTarget);
 const workstationTarget = new Vector3(deskPosition[0], 1.99, deskPosition[2] - 0.3);
 const homeTarget = new Vector3(chairPosition[0] + 0.12, 1.94, chairPosition[2] - 0.45);
-const desktopHomeTarget = new Vector3(homeTarget.x - 0.91, homeTarget.y - 0.65, homeTarget.z + 1.52);
+const desktopHomeTarget = new Vector3(chairPosition[0] + 0.05, 2.01, chairPosition[2] - 0.14);
 const pantryTarget = new Vector3(waterCoolerPosition[0] + 2.65, 1.63, waterCoolerPosition[2] + 2.24);
 const meetingTarget = new Vector3(whiteboardPosition[0] + 3.15, 1.9, whiteboardPosition[2] - 0.05);
 const yaw = Math.atan2(cameraOffset.x, cameraOffset.z);
@@ -27,7 +27,7 @@ const pitch = Math.atan2(cameraOffset.y, Math.hypot(cameraOffset.x, cameraOffset
 const polarAngle = Math.PI / 2 - pitch;
 const orbitLimit = 5 * Math.PI / 180;
 const initialZoom = 0.9;
-const detailZoom = 4;
+const detailZoom = 4.9;
 const floorWidth = roomDimensions.width + 0.2;
 const floorDepth = roomDimensions.depth + 1.15;
 
@@ -91,7 +91,7 @@ function OfficeCamera({ controlsRef, focusDeskRef, focusPantryRef, focusMeetingR
     if (!controls || !(camera instanceof OrthographicCamera) || width <= 0 || height <= 0) return;
     const fitZoom = fitOverview(width, height, yaw, pitch);
     const overviewZoom = fitZoom * initialZoom;
-    const homeZoom = overviewZoom * (mobile ? 3.35 : 1.72);
+    const homeZoom = overviewZoom * (mobile ? 3.35 : 3.05);
     controls.minZoom = overviewZoom * 0.62;
     controls.maxZoom = fitZoom * (mobile ? 5.6 : detailZoom);
     camera.zoom = MathUtils.clamp(camera.zoom * homeZoom / controls.zoom0, controls.minZoom, controls.maxZoom);
@@ -132,7 +132,7 @@ function OfficeCamera({ controlsRef, focusDeskRef, focusPantryRef, focusMeetingR
 
     overviewRef.current = () => focus(cameraTarget, 1, false);
     focusDeskRef.current = () => {
-      if (controls.enabled) focus(workstationTarget, mobile ? 4.25 : 3.2, true);
+      if (controls.enabled) focus(workstationTarget, mobile ? 4.25 : 3.85, true);
     };
     focusPantryRef.current = () => {
       if (controls.enabled) focus(pantryTarget, mobile ? 3 : 2.38, true);
@@ -294,16 +294,19 @@ function placeSpeechBubble(bubble: HTMLParagraphElement, x: number, anchorY: num
   bubble.style.visibility = "visible";
 }
 
-function OfficeOverlayAnchors({ bubbleRef, meetingHotspotRef, deskHotspotRef, pantryHotspotRef, requestFrame, phase }: {
+function OfficeOverlayAnchors({ bubbleRef, meetingHotspotRef, deskHotspotRef, pantryHotspotRef, requestFrame, phase, intro }: {
   bubbleRef: RefObject<HTMLParagraphElement | null>;
   meetingHotspotRef: RefObject<HTMLButtonElement | null>;
   deskHotspotRef: RefObject<HTMLButtonElement | null>;
   pantryHotspotRef: RefObject<HTMLButtonElement | null>;
   requestFrame: RefObject<(() => void) | null>;
   phase: TalkPhase;
+  intro: boolean;
 }) {
   const projected = useMemo(() => new Vector3(), []);
-  const rig = useRef<{ phase: TalkPhase; heads: { speaker: string; actor: Object3D; head: Object3D }[] } | null>(null);
+  const rig = useRef<{
+    phase: TalkPhase; intro: boolean; heads: { speaker: string; actor: Object3D; head: Object3D }[];
+  } | null>(null);
   const invalidate = useThree((state) => state.invalidate);
 
   useLayoutEffect(() => {
@@ -325,15 +328,15 @@ function OfficeOverlayAnchors({ bubbleRef, meetingHotspotRef, deskHotspotRef, pa
 
     if (!showBubble || !(camera instanceof OrthographicCamera)) return;
 
-    if (rig.current?.phase !== phase) {
+    if (rig.current?.phase !== phase || rig.current.intro !== intro) {
       const heads = Object.entries(officeSpeakers).flatMap(([speaker, { actor: name }]) => {
         // The seated rig retains the mouse even while JM is away from the desk.
-        if (speaker === "jm" && phase !== "idle") return [];
+        if (intro ? speaker !== "intro" : speaker === "intro" || (speaker === "jm" && phase !== "idle")) return [];
         const actor = scene.getObjectByName(name);
         const head = actor?.getObjectByName("Head");
         return actor && head ? [{ speaker, actor, head }] : [];
       });
-      rig.current = { phase, heads };
+      rig.current = { phase, intro, heads };
     }
 
     const scale = size.height * camera.zoom / (camera.top - camera.bottom);
@@ -372,6 +375,9 @@ export default function OfficeScene({
   ready,
   mobile,
   locked,
+  intro,
+  onIntroLine,
+  onIntroComplete,
   requestedPantryQuote,
   onPantrySpeech,
   phase,
@@ -395,6 +401,9 @@ export default function OfficeScene({
   ready: boolean;
   mobile: boolean;
   locked: boolean;
+  intro: boolean;
+  onIntroLine: (line?: string) => void;
+  onIntroComplete: () => void;
   requestedPantryQuote: number;
   onPantrySpeech: (line: PantryLine | null) => void;
   phase: TalkPhase;
@@ -405,6 +414,7 @@ export default function OfficeScene({
   onReady: () => void;
   onUnavailable: () => void;
 }) {
+  const room = useRef<Group>(null);
   return (
     <Canvas
       orthographic
@@ -415,15 +425,18 @@ export default function OfficeScene({
       gl={{ alpha: true, antialias: true, powerPreference: "low-power" }}
     >
       <OfficeCamera controlsRef={controlsRef} focusDeskRef={focusDeskRef} focusPantryRef={focusPantryRef}
-        focusMeetingRef={focusMeetingRef} overviewRef={overviewRef} mobile={mobile} locked={locked} />
+        focusMeetingRef={focusMeetingRef} overviewRef={overviewRef} mobile={mobile} locked={locked || intro} />
       <OfficeLighting />
       <Suspense fallback={null}>
-        <Room>
-          <OfficeFurniture phase={phase} step={step} onStart={onStart} onArrive={onArrive} onReturn={onReturn} />
-        </Room>
-        <PantryVisitors enabled={ready} request={requestedPantryQuote} onSpeech={onPantrySpeech} />
+        <group ref={room} visible={!intro} name="Office interior">
+          <Room>
+            <OfficeFurniture phase={phase} step={step} onStart={onStart} onArrive={onArrive} onReturn={onReturn}
+              intro={intro ? { camera: controlsRef, room, onLine: onIntroLine, onComplete: onIntroComplete } : undefined} />
+          </Room>
+          <PantryVisitors enabled={ready && !intro} request={requestedPantryQuote} onSpeech={onPantrySpeech} />
+        </group>
         <OfficeOverlayAnchors bubbleRef={bubbleRef} meetingHotspotRef={meetingHotspotRef} deskHotspotRef={deskHotspotRef}
-          pantryHotspotRef={pantryHotspotRef} requestFrame={requestFrame} phase={phase} />
+          pantryHotspotRef={pantryHotspotRef} requestFrame={requestFrame} phase={phase} intro={intro} />
       </Suspense>
       <RendererStatus onReady={onReady} onUnavailable={onUnavailable} />
     </Canvas>

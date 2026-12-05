@@ -1,4 +1,4 @@
-import { type ThreeEvent, useLoader, useThree } from "@react-three/fiber";
+import { createPortal, type ThreeEvent, useLoader, useThree } from "@react-three/fiber";
 import { useEffect, useLayoutEffect, useMemo } from "react";
 import { type AnimationAction, type AnimationClip, AnimationMixer, Box3, Group, Mesh, type Object3D, SkinnedMesh, Vector3 } from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
@@ -9,6 +9,7 @@ import { DeskMouse } from "./desk-mouse";
 import { Box, useTexture } from "./geometry";
 import { MeetingLaptop } from "./meeting-laptop";
 import { WorkstationMonitors } from "./monitor";
+import { OfficeIntro, type OfficeIntroControls } from "./office-intro";
 import { pantryWorktopDepth } from "./pantry";
 import { PresentingCharacter, seatedOffset, workstationChairYaw } from "./presenting-character";
 import {
@@ -246,13 +247,15 @@ function WorkingCharacter({ model, seated }: { model: Object3D; seated: boolean 
   );
 }
 
-export function OfficeFurniture({ phase, step, onStart, onArrive, onReturn }: {
+export function OfficeFurniture({ phase, step, intro, onStart, onArrive, onReturn }: {
   phase: TalkPhase;
   step: number;
+  intro?: OfficeIntroControls;
   onStart: () => void;
   onArrive: () => void;
   onReturn: () => void;
 }) {
+  const scene = useThree((state) => state.scene);
   const [
     deskAsset, chairAsset, whiteboardAsset, meetingTableAsset, meetingChairAsset,
     workerAsset, womanAsset, casualAsset, laptopAsset, presenterAsset, waterCoolerAsset, refrigeratorAsset, coffeeAsset,
@@ -303,8 +306,8 @@ export function OfficeFurniture({ phase, step, onStart, onArrive, onReturn }: {
   } as const), [womanAsset, casualAsset]);
   const seatedWorker = useMemo(() => [{ model: worker, clip: workerAsset.animations[0] }], [worker, workerAsset]);
   const seatedAttendees = useMemo(() => [attendees.woman, attendees.casual], [attendees]);
-  useCharacterPlayback(seatedWorker, phase === "idle" ? "working" : "paused");
-  useCharacterPlayback(seatedAttendees, phase === "presenting" ? "listening" : "working");
+  useCharacterPlayback(seatedWorker, phase === "idle" && !intro ? "working" : "paused");
+  useCharacterPlayback(seatedAttendees, intro ? "paused" : phase === "presenting" ? "listening" : "working");
 
   return (
     <>
@@ -315,9 +318,12 @@ export function OfficeFurniture({ phase, step, onStart, onArrive, onReturn }: {
       </group>
       <group position={chairPosition}>
         <primitive object={chair} name="Chair by CMHT Oculus" />
-        <WorkingCharacter model={worker} seated={phase === "idle"} />
+        <WorkingCharacter model={worker} seated={phase === "idle" && !intro} />
       </group>
-      {phase !== "idle" && (
+      {intro ? createPortal(
+        <OfficeIntro model={presenter} animations={presenterAsset.animations} chair={chair} controls={intro} />,
+        scene,
+      ) : phase !== "idle" && (
         <PresentingCharacter model={presenter} animations={presenterAsset.animations}
           chair={chair} phase={phase} onArrive={onArrive} onReturn={onReturn} />
       )}
@@ -325,7 +331,7 @@ export function OfficeFurniture({ phase, step, onStart, onArrive, onReturn }: {
         <primitive
           object={meetingTable}
           name="Table by CreativeTrio"
-          onClick={phase === "idle" ? (event: ThreeEvent<MouseEvent>) => {
+          onClick={phase === "idle" && !intro ? (event: ThreeEvent<MouseEvent>) => {
             if (event.delta > 5) return;
             event.stopPropagation();
             onStart();

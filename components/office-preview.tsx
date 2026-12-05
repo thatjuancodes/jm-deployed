@@ -66,6 +66,8 @@ export function OfficePreview() {
   const [preview, setPreview] = useState<PreviewState>("checking");
   const [mobile, setMobile] = useState(false);
   const [locked, setLocked] = useState(false);
+  const [introComplete, setIntroComplete] = useState(false);
+  const [introLine, setIntroLine] = useState<string>();
   const [phase, setPhase] = useState<TalkPhase>("idle");
   const [step, setStep] = useState(0);
   const [pantryLine, setPantryLine] = useState<PantryLine | null>(null);
@@ -82,16 +84,23 @@ export function OfficePreview() {
   const pantryHotspot = useRef<HTMLButtonElement | null>(null);
   const requestFrame = useRef<(() => void) | null>(null);
   const ready = preview === "ready";
+  const introPlaying = !introComplete && preview !== "unavailable";
+  const interactive = ready && !introPlaying;
   const onReady = useCallback(() => setPreview((current) => current === "loading" ? "ready" : current), []);
   const onUnavailable = useCallback(() => setPreview("unavailable"), []);
+  const finishIntro = useCallback(() => {
+    controls.current?.reset();
+    setIntroLine(undefined);
+    setIntroComplete(true);
+  }, []);
   const onStartTalk = useCallback(() => {
-    if (!ready || phase !== "idle") return;
+    if (!interactive || phase !== "idle") return;
     setLocked(false);
     focusMeeting.current?.();
     viewer.current?.focus({ preventScroll: true });
     setStep(0);
     setPhase("walking");
-  }, [ready, phase]);
+  }, [interactive, phase]);
   const onArrive = useCallback(() => setPhase((current) => current === "walking" ? "presenting" : current), []);
   const onReturn = useCallback(() => {
     controls.current?.reset();
@@ -119,21 +128,35 @@ export function OfficePreview() {
 
   useEffect(() => {
     const query = window.matchMedia(mobileCameraQuery);
+    const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
     const syncCamera = () => {
       setMobile(query.matches);
       if (query.matches) setLocked(false);
     };
+    const syncMotion = () => {
+      if (motion.matches) finishIntro();
+    };
     syncCamera();
+    syncMotion();
     query.addEventListener("change", syncCamera);
+    motion.addEventListener("change", syncMotion);
     openPreview();
-    return () => query.removeEventListener("change", syncCamera);
-  }, [openPreview]);
+    return () => {
+      query.removeEventListener("change", syncCamera);
+      motion.removeEventListener("change", syncMotion);
+    };
+  }, [finishIntro, openPreview]);
 
   useEffect(() => {
     requestFrame.current?.();
   }, [ready, phase, pantryLine]);
 
   function handleCameraKey(event: KeyboardEvent<HTMLDivElement>) {
+    if (event.key === "Escape" && introPlaying) {
+      event.preventDefault();
+      finishIntro();
+      return;
+    }
     if (event.key === "Escape" && phase === "presenting") {
       event.preventDefault();
       onEndTalk();
@@ -154,7 +177,8 @@ export function OfficePreview() {
         <h1>JM Alvarez</h1>
         <p>Lead AI FDE</p>
       </header>
-      {!ready && (
+      {!ready && introPlaying && <div className="office-opening-light" aria-hidden="true" />}
+      {!ready && !introPlaying && (
         <picture>
           <source media="(max-width: 760px) and (orientation: portrait)" srcSet={officePoster.mobileSrc} />
           <Image src={officePoster.src} alt={officePoster.alt} className="office-poster" fill sizes="100vw" draggable={false} fetchPriority="high" />
@@ -176,7 +200,7 @@ export function OfficePreview() {
           aria-hidden={!ready}
           role="region"
           aria-label="Interactive 3D office"
-          aria-describedby={ready ? "office-camera-hint" : undefined}
+          aria-describedby={interactive ? "office-camera-hint" : undefined}
         >
           <PreviewBoundary onUnavailable={onUnavailable}>
             <OfficeScene
@@ -193,6 +217,9 @@ export function OfficePreview() {
               ready={ready}
               mobile={mobile}
               locked={locked}
+              intro={introPlaying}
+              onIntroLine={setIntroLine}
+              onIntroComplete={finishIntro}
               requestedPantryQuote={requestedPantryQuote}
               onPantrySpeech={setPantryLine}
               phase={phase}
@@ -204,7 +231,7 @@ export function OfficePreview() {
               onUnavailable={onUnavailable}
             />
           </PreviewBoundary>
-          {ready && phase === "idle" && (
+          {interactive && phase === "idle" && (
             <>
               <OfficeHotspot buttonRef={meetingHotspot} label="Collaborate and present" onClick={onStartTalk} />
               <OfficeHotspot buttonRef={deskHotspot} label="Orchestrate agentic swarms" onClick={() => focusDesk.current?.()} />
@@ -215,16 +242,25 @@ export function OfficePreview() {
             </>
           )}
           <OfficeDialogue
-            ready={ready && phase === "idle" && !pantryLine}
+            ready={interactive && phase === "idle" && !pantryLine}
+            introLine={introPlaying ? introLine : undefined}
             presentationLine={phase === "presenting" ? talkSlides[step].quote : undefined}
             pantryLine={phase === "idle" ? pantryLine ?? undefined : undefined}
             bubbleRef={speechBubble}
             requestFrame={requestFrame}
           />
-          {ready && phase !== "idle" && <OfficeTalk phase={phase} step={step} onStep={setStep} onSkip={onArrive} onEnd={onEndTalk} />}
+          {interactive && phase !== "idle" && <OfficeTalk phase={phase} step={step} onStep={setStep} onSkip={onArrive} onEnd={onEndTalk} />}
         </div>
       )}
-      {ready && !mobile && (
+      {ready && introPlaying && (
+        <div className="office-camera-controls">
+          <button type="button" onClick={() => {
+            finishIntro();
+            viewer.current?.focus({ preventScroll: true });
+          }}>Skip intro</button>
+        </div>
+      )}
+      {interactive && !mobile && (
         <div className="office-camera-controls" role="group" aria-label="Office camera">
           <button type="button" disabled={locked} onClick={() => overview.current?.()}>
             <Maximize size={14} aria-hidden="true" />

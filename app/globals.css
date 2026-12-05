@@ -285,6 +285,13 @@ a:focus-visible {
   background: radial-gradient(ellipse at center, #253344, var(--background) 72%);
 }
 
+.office-opening-light {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(ellipse 25% 12% at 50% 55%, #f7d8a34d, #eac6851f 50%, transparent);
+}
+
 .office-poster {
   object-fit: contain;
   user-select: none;

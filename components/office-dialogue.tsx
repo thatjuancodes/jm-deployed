@@ -2,6 +2,7 @@ import { type RefObject, useEffect, useLayoutEffect, useRef, useState } from "re
 import type { PantryLine } from "./pantry-testimonials";
 
 export const officeSpeakers = {
+  intro: { actor: "JM arriving at the office", label: "JM" },
   jm: { actor: "Seated Business Man by Quaternius", label: "JM" },
   presenter: { actor: "JM at the whiteboard", label: "JM" },
   window: { actor: "Colleague by the window", label: "Colleague by the window" },
@@ -38,8 +39,9 @@ const dialogue = [
 
 const quietDuration = 2100;
 
-export function OfficeDialogue({ ready, presentationLine, pantryLine, bubbleRef, requestFrame }: {
+export function OfficeDialogue({ ready, introLine, presentationLine, pantryLine, bubbleRef, requestFrame }: {
   ready: boolean;
+  introLine?: string;
   presentationLine?: string;
   pantryLine?: PantryLine;
   bubbleRef: RefObject<HTMLParagraphElement | null>;
@@ -72,12 +74,14 @@ export function OfficeDialogue({ ready, presentationLine, pantryLine, bubbleRef,
     };
   }, [ready]);
 
-  const current = presentationLine
+  const current = introLine
+    ? { speaker: "intro" as const, text: introLine }
+    : presentationLine
     ? { speaker: "presenter" as const, text: presentationLine }
     : pantryLine
       ? { speaker: pantrySpeakers[pantryLine.visitor], text: pantryLine.text }
       : ready ? line : null;
-  const credit = presentationLine ? undefined : pantryLine?.testimonial;
+  const credit = introLine || presentationLine ? undefined : pantryLine?.testimonial;
 
   useLayoutEffect(() => {
     if (bubbleRef.current) bubbleRef.current.style.visibility = "hidden";
