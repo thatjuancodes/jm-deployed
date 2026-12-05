@@ -6,6 +6,7 @@ import { Component, type KeyboardEvent, type ReactNode, type RefObject, useCallb
 import type { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { officePoster } from "./office-content";
 import { OfficeDialogue } from "./office-dialogue";
+import { OfficeMusic } from "./office-music";
 import { OfficeTalk, type TalkPhase, talkSlides } from "./office-talk";
 import type { PantryLine } from "./pantry-testimonials";
 
@@ -197,6 +198,7 @@ export function OfficePreview() {
           {ready && phase !== "idle" && <OfficeTalk phase={phase} step={step} onStep={setStep} onSkip={onArrive} onEnd={onEndTalk} />}
         </div>
       )}
+      <OfficeMusic />
       <p className="sr-only" id="office-camera-hint">
         Drag or use the arrow keys to tilt the view slightly. Scroll over the workstation, pinch, or use plus and minus to zoom.
         Double-click or press Home to reset. The monitors show a demo workflow with research, build, and review agents.

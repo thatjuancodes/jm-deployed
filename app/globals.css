@@ -275,6 +275,10 @@ a:focus-visible {
 }
 
 .office-landing {
+  --office-right-inset: max(clamp(1rem, 3vw, 2rem), env(safe-area-inset-right));
+  --office-bottom-inset: max(clamp(1rem, 3vw, 2rem), env(safe-area-inset-bottom));
+  --office-music-height: 2.75rem;
+  --office-panel-bottom: calc(var(--office-bottom-inset) + var(--office-music-height) + 0.7rem);
   position: relative;
   height: 100dvh;
   overflow: hidden;
@@ -592,17 +596,53 @@ a:focus-visible {
 }
 
 .office-hotspot:focus-visible,
+.office-music button:focus-visible,
 .office-talk button:focus-visible,
 .office-talk-travel button:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 3px;
 }
 
+.office-music {
+  position: absolute;
+  z-index: 3;
+  right: var(--office-right-inset);
+  bottom: var(--office-bottom-inset);
+}
+
+.office-music button {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  height: var(--office-music-height);
+  padding: 0 0.88rem;
+  border: 1px solid #879eaa80;
+  border-radius: 0.55rem;
+  background: #172333;
+  color: var(--text);
+  box-shadow: 0 3px 12px #080f1c70;
+  font-size: 0.81rem;
+  font-weight: 650;
+  touch-action: manipulation;
+}
+
+.office-music button svg {
+  color: var(--accent);
+}
+
+.office-music button[data-playing="true"] {
+  border-color: #a7dfc995;
+}
+
+.office-music button:hover {
+  background: #23384a;
+}
+
 .office-talk,
 .office-talk-travel {
   position: absolute;
   z-index: 2;
-  right: max(clamp(1rem, 3vw, 2rem), env(safe-area-inset-right));
+  right: var(--office-right-inset);
   border: 1px solid #8194a650;
   background: #172333;
   color: var(--text);
@@ -636,9 +676,9 @@ a:focus-visible {
 }
 
 .office-talk {
-  bottom: max(clamp(1rem, 3vw, 2rem), env(safe-area-inset-bottom));
+  bottom: var(--office-panel-bottom);
   width: min(22rem, calc(100vw - 2rem));
-  max-height: calc(100dvh - 2rem);
+  max-height: calc(100dvh - var(--office-panel-bottom) - 1rem);
   overflow: auto;
   padding: 0.85rem 1rem 0.85rem;
   border-radius: 1rem;
@@ -712,7 +752,7 @@ a:focus-visible {
 @media (max-width: 679px) {
   .office-talk-travel {
     top: auto;
-    bottom: max(1rem, env(safe-area-inset-bottom));
+    bottom: var(--office-panel-bottom);
     left: max(1rem, env(safe-area-inset-left));
   }
 }
