@@ -39,9 +39,9 @@ const dialogue = [
 
 const quietDuration = 2100;
 
-export function OfficeDialogue({ ready, introLine, presentationLine, pantryLine, bubbleRef, requestFrame }: {
+export function OfficeDialogue({ ready, welcomeLine, presentationLine, pantryLine, bubbleRef, requestFrame }: {
   ready: boolean;
-  introLine?: string;
+  welcomeLine?: { speaker: "intro" | "jm"; text: string };
   presentationLine?: string;
   pantryLine?: PantryLine;
   bubbleRef: RefObject<HTMLParagraphElement | null>;
@@ -74,14 +74,12 @@ export function OfficeDialogue({ ready, introLine, presentationLine, pantryLine,
     };
   }, [ready]);
 
-  const current = introLine
-    ? { speaker: "intro" as const, text: introLine }
-    : presentationLine
+  const current = welcomeLine ?? (presentationLine
     ? { speaker: "presenter" as const, text: presentationLine }
     : pantryLine
       ? { speaker: pantrySpeakers[pantryLine.visitor], text: pantryLine.text }
-      : ready ? line : null;
-  const credit = introLine || presentationLine ? undefined : pantryLine?.testimonial;
+      : ready ? line : null);
+  const credit = welcomeLine || presentationLine ? undefined : pantryLine?.testimonial;
 
   useLayoutEffect(() => {
     if (bubbleRef.current) bubbleRef.current.style.visibility = "hidden";

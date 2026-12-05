@@ -182,9 +182,11 @@ export function OfficeIntro({ model, animations, chair, controls }: {
     const moving = t >= walkAt && t < sitAt;
     const sitting = t >= sitAt;
     const sitProgress = MathUtils.smoothstep(t, sitAt, sitAt + 0.84);
-    const line = t >= greetAt && t < walkAt
+    const line = t < greetAt ? undefined : t < walkAt
       ? "Hi… I’m JM Alvarez, a Lead AI FDE."
-      : t >= walkAt && t < walkAt + 1.45 ? "Come on in." : undefined;
+      : t < walkAt + 3.9
+        ? "Come on in. I help teams turn business problems into working AI products."
+        : "We start by picking a real problem and agreeing on how we’ll know we solved it.";
     if (line !== intro.line) {
       intro.line = line;
       controls.onLine(line);

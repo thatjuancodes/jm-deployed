@@ -41,7 +41,7 @@ function fitOverview(width: number, height: number, azimuth: number, elevation: 
 function OfficeCamera({ controlsRef, focusDeskRef, focusPantryRef, focusMeetingRef, overviewRef, mobile, locked }: {
   controlsRef: RefObject<OrbitControls | null>;
   focusDeskRef: RefObject<(() => void) | null>;
-  focusPantryRef: RefObject<(() => void) | null>;
+  focusPantryRef: RefObject<((toggle?: boolean) => void) | null>;
   focusMeetingRef: RefObject<(() => void) | null>;
   overviewRef: RefObject<(() => void) | null>;
   mobile: boolean;
@@ -52,6 +52,7 @@ function OfficeCamera({ controlsRef, focusDeskRef, focusPantryRef, focusMeetingR
   const width = useThree((state) => state.size.width);
   const height = useThree((state) => state.size.height);
   const invalidate = useThree((state) => state.invalidate);
+  const overviewAnimation = useRef<((seconds: number) => boolean) | null>(null);
 
   useLayoutEffect(() => {
     const controls = new OrbitControls(camera, canvas);
@@ -116,29 +117,57 @@ function OfficeCamera({ controlsRef, focusDeskRef, focusPantryRef, focusMeetingR
     updateFraming();
     controls.addEventListener("change", updateFraming);
     controls.update();
+    const positionCamera = (target: Vector3, zoom: number) => {
+      camera.position.sub(controls.target).add(target);
+      controls.target.copy(target);
+      camera.zoom = zoom;
+      controls.update();
+      updateFraming();
+    };
+    const stopOverview = () => { overviewAnimation.current = null; };
+    controls.addEventListener("start", stopOverview);
+
     const focus = (target: Vector3, zoom: number, toggle: boolean) => {
+      stopOverview();
       const targetZoom = Math.min(overviewZoom * zoom, controls.maxZoom);
       if (toggle && controls.target.distanceToSquared(target) < 0.01 && Math.abs(camera.zoom / targetZoom - 1) < 0.01) {
         controls.reset();
         return;
       }
-
-      camera.position.sub(controls.target).add(target);
-      controls.target.copy(target);
-      camera.zoom = targetZoom;
-      controls.update();
-      updateFraming();
+      positionCamera(target, targetZoom);
     };
 
-    overviewRef.current = () => focus(cameraTarget, 1, false);
+    overviewRef.current = () => {
+      if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+        focus(cameraTarget, 1, false);
+        return;
+      }
+      const start = controls.target.clone();
+      const target = start.clone();
+      const startZoom = camera.zoom;
+      let zoom = startZoom;
+      let elapsed = 0;
+      overviewAnimation.current = (seconds) => {
+        if (!controls.enabled || camera.zoom !== zoom || controls.target.distanceToSquared(target) > 0.000001) return false;
+        elapsed += Math.min(seconds, 0.05);
+        const progress = MathUtils.smoothstep(elapsed, 0, 0.72);
+        target.lerpVectors(start, cameraTarget, progress);
+        zoom = MathUtils.lerp(startZoom, overviewZoom, progress);
+        positionCamera(target, zoom);
+        return progress < 1;
+      };
+      invalidate();
+    };
     focusDeskRef.current = () => {
       if (controls.enabled) focus(workstationTarget, mobile ? 4.25 : 3.85, true);
     };
-    focusPantryRef.current = () => {
-      if (controls.enabled) focus(pantryTarget, mobile ? 3 : 2.38, true);
+    focusPantryRef.current = (toggle = true) => {
+      if (controls.enabled) focus(pantryTarget, mobile ? 3 : 2.38, toggle);
     };
-    focusMeetingRef.current = () => mobile ? focus(meetingTarget, 2.7, false) : overviewRef.current?.();
+    focusMeetingRef.current = () => mobile ? focus(meetingTarget, 2.7, false) : focus(cameraTarget, 1, false);
     return () => {
+      stopOverview();
+      controls.removeEventListener("start", stopOverview);
       controls.removeEventListener("change", updateFraming);
       focusDeskRef.current = null;
       focusPantryRef.current = null;
@@ -150,6 +179,10 @@ function OfficeCamera({ controlsRef, focusDeskRef, focusPantryRef, focusMeetingR
   useLayoutEffect(() => {
     if (controlsRef.current) controlsRef.current.enabled = !locked;
   }, [controlsRef, locked, mobile]);
+
+  useFrame((_, delta) => {
+    if (overviewAnimation.current && !overviewAnimation.current(delta)) overviewAnimation.current = null;
+  });
 
   return null;
 }
@@ -390,7 +423,7 @@ export default function OfficeScene({
 }: {
   controlsRef: RefObject<OrbitControls | null>;
   focusDeskRef: RefObject<(() => void) | null>;
-  focusPantryRef: RefObject<(() => void) | null>;
+  focusPantryRef: RefObject<((toggle?: boolean) => void) | null>;
   focusMeetingRef: RefObject<(() => void) | null>;
   overviewRef: RefObject<(() => void) | null>;
   bubbleRef: RefObject<HTMLParagraphElement | null>;

@@ -387,16 +387,12 @@ a:focus-visible {
   inset: 0;
   opacity: 0;
   pointer-events: none;
+  outline: none;
 }
 
 .office-webgl[data-ready="true"] {
   opacity: 1;
   pointer-events: auto;
-}
-
-.office-webgl:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: -2px;
 }
 
 .office-webgl canvas {
@@ -523,6 +519,7 @@ a:focus-visible {
 
 .office-hotspot:focus-visible,
 .office-camera-controls button:focus-visible,
+.office-welcome-choices button:focus-visible,
 .office-music button:focus-visible,
 .office-talk button:focus-visible,
 .office-talk-travel button:focus-visible {
@@ -544,6 +541,55 @@ a:focus-visible {
   left: max(clamp(1rem, 3vw, 2rem), env(safe-area-inset-left));
   display: flex;
   gap: 0.45rem;
+}
+
+.office-welcome-choices {
+  position: absolute;
+  z-index: 3;
+  left: max(clamp(1rem, 3vw, 2rem), env(safe-area-inset-left));
+  bottom: var(--office-bottom-inset);
+  display: grid;
+  width: min(20.5rem, calc(100vw - 2rem));
+  gap: 0.25rem;
+  padding: 0.35rem;
+  border: 1px solid #8194a650;
+  border-radius: 0.85rem;
+  background: #172333f2;
+  box-shadow: 0 8px 26px #0c111b64;
+}
+
+.office-welcome-choices button {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  min-height: 2.75rem;
+  gap: 0.65rem;
+  padding: 0.55rem 0.7rem;
+  border-radius: 0.52rem;
+  color: var(--text);
+  font-size: 0.88rem;
+  font-weight: 580;
+  text-align: left;
+  touch-action: manipulation;
+}
+
+.office-welcome-choices button svg:first-child {
+  color: var(--accent);
+}
+
+.office-welcome-choices button svg:last-child {
+  color: var(--secondary);
+}
+
+.office-welcome-choices button:hover,
+.office-welcome-choices button:focus-visible {
+  background: #25364b;
+}
+
+@media (max-width: 760px) {
+  .office-welcome-choices {
+    bottom: var(--office-panel-bottom);
+  }
 }
 
 .office-camera-controls button,
